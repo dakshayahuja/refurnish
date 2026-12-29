@@ -313,6 +313,16 @@ async function renderUsage(providers: Record<string, readonly Account[]>) {
   );
 }
 
+it("fits three providers, the spend and the chart on one laptop screen", async () => {
+  await page.viewport(1512, 949);
+  await using screen = await renderUsage(FOUR_ACCOUNTS);
+  screen.container.style.width = "1269px";
+  await expect.element(screen.getByText("All providers")).toBeVisible();
+  const column = screen.container.querySelector("[data-usage-column]")!;
+  // The page's header takes 40px in the browser and up to 52px in the desktop app.
+  expect(column.getBoundingClientRect().height).toBeLessThanOrEqual(949 - 52);
+});
+
 it("draws four accounts as one meter per provider with the picker's thresholds", async () => {
   await using screen = await renderUsage(FOUR_ACCOUNTS);
   const rows = screen.container.querySelectorAll("[data-usage-meter-row]");

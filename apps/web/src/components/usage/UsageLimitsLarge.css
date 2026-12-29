@@ -4,16 +4,18 @@
 
 [data-usage-pane] [data-usage-column] {
   max-width: calc(880px + var(--workspace-gutter-start) + var(--workspace-gutter-end));
+  padding-bottom: 16px;
 }
 
 [data-usage-meters] > [data-usage-meter-row] {
-  --usage-name-col: 136px;
+  --usage-name-col: 172px;
   --usage-end-col: 116px;
-  row-gap: 10px;
-  padding: 16px 0 18px;
+  row-gap: 6px;
+  min-height: 0;
+  padding: 10px 0 12px;
 }
 [data-usage-meters] > [data-usage-meter-row]:first-child {
-  padding-top: 6px;
+  padding-top: 0;
 }
 [data-usage-meters] > [data-usage-meter-row] + [data-usage-meter-row] {
   border-top: 1px solid var(--usage-line);
@@ -56,25 +58,28 @@
 [data-usage-main-reading] {
   display: flex;
   min-width: 0;
-  flex-direction: column;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 [data-usage-main-label] {
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }
 [data-usage-main-window] [data-usage-meter-figure] {
-  font-size: 26px;
-  line-height: 32px;
+  font-size: 20px;
+  line-height: 26px;
+  white-space: nowrap;
 }
 [data-usage-main-window] [data-usage-meter] {
-  height: 44px;
+  height: 34px;
 }
 /* The pace mark shows above and below the bar only, so it never crosses a label. */
 [data-usage-main-window] [data-usage-meter] > [data-usage-pace] {
   background: linear-gradient(
-    color-mix(in srgb, var(--foreground) 60%, transparent) 9px,
-    transparent 9px calc(100% - 9px),
-    color-mix(in srgb, var(--foreground) 60%, transparent) calc(100% - 9px)
+    color-mix(in srgb, var(--foreground) 60%, transparent) 7px,
+    transparent 7px calc(100% - 7px),
+    color-mix(in srgb, var(--foreground) 60%, transparent) calc(100% - 7px)
   );
 }
 [data-usage-main-window] [data-usage-segment-label] {
@@ -95,13 +100,13 @@
   color: var(--muted-foreground);
 }
 [data-usage-main-window] [data-usage-meter-reset-time] {
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 16px;
   font-weight: 500;
 }
 [data-usage-main-window] [data-usage-meter-reset] > [data-usage-muted] {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 11px;
+  line-height: 14px;
 }
 
 @container (max-width: 560px) {
@@ -109,11 +114,8 @@
     --usage-name-col: 92px;
     --usage-end-col: 84px;
   }
-  [data-usage-main-window] [data-usage-meter-figure] {
-    font-size: 20px;
-    line-height: 26px;
-  }
-  [data-usage-main-window] [data-usage-meter] {
-    height: 36px;
+  [data-usage-main-reading] {
+    flex-direction: column;
+    gap: 0;
   }
 }
