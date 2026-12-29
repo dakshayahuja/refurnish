@@ -518,6 +518,7 @@ function WorkspaceTabStrip({
                       key={tab.id}
                       tab={tab}
                       active={tab.id === activeId}
+                      main={tab.threadKey === threadKey}
                       beside={tab.threadKey === splitKey}
                       onActivate={() => activate(tab)}
                       onClose={() => closeChats([tab])}
@@ -660,6 +661,7 @@ function useGoneTabIds(tabs: readonly WorkspaceTab[], activeId: string): readonl
 function ChatTab({
   tab,
   active,
+  main,
   beside,
   onActivate,
   onClose,
@@ -668,6 +670,8 @@ function ChatTab({
 }: {
   readonly tab: Extract<WorkspaceTab, { kind: "chat" }>;
   readonly active: boolean;
+  /** The route shows this thread: its chat, or one of its panel tabs. */
+  readonly main: boolean;
   /** Shown as the second chat. */
   readonly beside: boolean;
   readonly onActivate: () => void;
@@ -684,6 +688,22 @@ function ChatTab({
     projectId === null ? null : scopeProjectRef(ref.environmentId, projectId),
   );
   const visitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[tab.threadKey]);
+  const settled = thread === null ? null : thread.settledOverride === "settled";
+  const closesOnSettle = tab.closesOnSettle === true;
+  const pinned = tab.pinned === true;
+  const closeSettled = useEffectEvent(onClose);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- threads are also settled by the server and other devices, and the persisted tab store must follow
+  useEffect(() => {
+    if (settled === null) return;
+    const { setClosesOnSettle } = useWorkspaceTabsStore.getState();
+    if (!settled) {
+      if (!closesOnSettle) setClosesOnSettle(tab.id, true);
+    } else if (closesOnSettle) {
+      if (pinned) setClosesOnSettle(tab.id, false);
+      // Closing it now would open a neighbour, before the sidebar can go to its next thread.
+      else if (!main) closeSettled();
+    }
+  }, [closesOnSettle, main, pinned, settled, tab.id]);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const hidingAnywhere = useAnyEnvironmentHiding();
   // The tag filter must not leak a title it hides, nor one it cannot judge.

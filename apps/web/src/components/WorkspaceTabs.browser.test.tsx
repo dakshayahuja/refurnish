@@ -17,11 +17,13 @@ import { useWorkspaceTabsStore } from "~/workspaceTabsStore";
 import {
   CODEX_PROVIDER,
   ENVIRONMENT_ID,
+  dispatchedCommands,
   installFakeEnvironment,
+  publishSettled,
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fakeEnvironment plugs in at the socket, as in the ChatView tests
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -488,6 +490,54 @@ it("pins a tab first and keeps it when the others close", async () => {
   await expect
     .element(nav().getByRole("button", { name: "Close Thread beta" }))
     .toBeInTheDocument();
+});
+
+it("closes a chat's tab when its thread settles, not when a settled one is opened", async () => {
+  await using app = await openApp();
+  await clickRow("beta");
+  await clickRow("gamma");
+  await clickRow("alpha");
+  await expect.poll(activeTab).toBe("Thread alpha");
+  await act(() => publishSettled("beta"));
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread gamma"]);
+  expect(activeTab()).toBe("Thread alpha");
+
+  // Reopened on purpose, it stays, also after leaving it.
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}t{/Shift}{/ControlOrMeta}");
+  await expect.poll(activeTab).toBe("Thread beta");
+  await userEvent.click(tab("Thread alpha"));
+  await expect.poll(activeTab).toBe("Thread alpha");
+  expect(tabNames()).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
+
+  // The chat on screen closes once the sidebar has gone to its next thread.
+  const row = page.elementLocator(document.querySelector('[data-thread-item$="alpha"]')!);
+  await userEvent.hover(row);
+  await userEvent.click(row.getByRole("button", { name: "Settle thread", exact: true }));
+  await expect.poll(() => dispatchedCommands().map(({ type }) => type)).toContain("thread.settle");
+  await act(() => publishSettled("alpha"));
+  await expect.poll(tabNames).toEqual(["Thread beta", "Thread gamma"]);
+  await expect.poll(activeTab).toBe("Thread gamma");
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/gamma`);
+
+  // A pinned tab stays.
+  await userEvent.click(tab("Thread beta"));
+  await userEvent.click(tab("Thread gamma"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Pin tab" }));
+  await act(() => publishSettled("gamma"));
+  await userEvent.click(tab("Thread beta"));
+  await expect.poll(activeTab).toBe("Thread beta");
+  expect(tabNames()).toEqual(["Thread gamma", "Thread beta"]);
+});
+
+it("ends the split when the second chat's thread settles", async () => {
+  await using _app = await openApp();
+  await clickRow("beta");
+  await rowMenu("alpha", "Split right");
+  await expect.poll(secondTitle).toBe("Thread alpha");
+  await act(() => publishSettled("alpha"));
+  await expect.poll(secondTitle).toBeNull();
+  expect(tabNames()).toEqual(["Thread beta"]);
+  expect(activeTab()).toBe("Thread beta");
 });
 
 it("moves the second chat below while the side panel is open", async () => {

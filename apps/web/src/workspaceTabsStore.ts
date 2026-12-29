@@ -26,6 +26,11 @@ export type WorkspaceTab =
       readonly title: string;
       /** Pinned tabs come first and close only one at a time. */
       readonly pinned?: boolean;
+      /**
+       * Seen open while its thread was not settled, so settling closes it. A thread opened when it
+       * was settled already keeps its tab.
+       */
+      readonly closesOnSettle?: boolean;
     }
   | {
       readonly id: string;
@@ -102,6 +107,7 @@ interface WorkspaceTabsState {
   readonly closeTabs: (ids: readonly string[]) => void;
   /** Closes chats the user chose to close, so they can be reopened. */
   readonly closeChats: (ids: readonly string[]) => void;
+  readonly setClosesOnSettle: (id: string, closesOnSettle: boolean) => void;
   readonly togglePinned: (id: string) => void;
   /** Puts a tab where another one is; the tabs between them shift over. */
   readonly moveTab: (id: string, targetId: string) => void;
@@ -198,6 +204,7 @@ function restoredTab(value: unknown): WorkspaceTab[] {
         draft: tab.draft === true,
         title: typeof tab.title === "string" ? tab.title : "",
         ...(tab.pinned === true && { pinned: true }),
+        ...(tab.closesOnSettle === true && { closesOnSettle: true }),
       },
     ];
   }
@@ -271,7 +278,7 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
             const index = tabs.findIndex((tab) => tab.id === id);
             const tab = tabs[index];
             if (tab?.kind !== "chat") continue;
-            closed.push({ tab, index, after });
+            closed.push({ tab: { ...tab, closesOnSettle: false }, index, after });
             tabs = tabs.toSpliced(index, 1);
           }
           return {
@@ -280,6 +287,12 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
             recentIds: state.recentIds.filter((id) => !ids.includes(id)),
           };
         }),
+      setClosesOnSettle: (id, closesOnSettle) =>
+        set(({ tabs }) => ({
+          tabs: tabs.map((tab) =>
+            tab.id === id && tab.kind === "chat" ? { ...tab, closesOnSettle } : tab,
+          ),
+        })),
       togglePinned: (id) =>
         set(({ tabs }) => ({
           tabs: pinnedFirst(
