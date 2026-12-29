@@ -325,7 +325,7 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { runWorkspaceItem, showWithWorkspaceItems } from "../lib/workspaceTabMenu";
-import { leavePanelTab } from "../workspaceTabsStore";
+import { leavePanelTab, useWorkspaceTabsStore } from "../workspaceTabsStore";
 import {
   activeSearchResultIndex,
   createSearchHighlight,
@@ -2254,6 +2254,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     doc.addEventListener("pointerdown", disarm, true);
   };
   const handleThreadClickStable = useStableCallback(handleThreadClick);
+  // A phone-sized window has no tabs to keep.
+  const handleThreadDoubleClick = useStableCallback((threadRef: ScopedThreadRef, title: string) => {
+    if (isMobile) startThreadRename(threadRef, title);
+    else
+      useWorkspaceTabsStore.getState().keepChat({ threadKey: scopedThreadKey(threadRef), title });
+  });
 
   // Snapshot navigation before partition mutation; background parks use a null plan.
   const planForwardNavigation = (
@@ -4808,6 +4814,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           timestampFormat={timestampFormat}
                           onThreadClick={handleThreadClickStable}
                           onThreadActivate={navigateToThread}
+                          onThreadDoubleClick={handleThreadDoubleClick}
                           onStartRename={startThreadRename}
                           onRenameTitleChange={setRenamingTitle}
                           onCommitRename={commitThreadRename}

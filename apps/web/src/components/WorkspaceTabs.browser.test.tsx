@@ -45,8 +45,14 @@ const activeTab = () =>
   document.querySelector("[data-workspace-tabs] [aria-current]")?.textContent ?? null;
 const chatHidden = () =>
   document.querySelector<HTMLElement>("[data-chat-column]")?.dataset.chatColumnMaximizedAway;
-const clickRow = (id: string) =>
-  userEvent.click(page.elementLocator(document.querySelector(`[data-thread-item$="${id}"]`)!));
+const row = (id: string) =>
+  page.elementLocator(document.querySelector(`[data-thread-item$="${id}"]`)!);
+/** Opens it in a tab that lasts. */
+const clickRow = (id: string) => userEvent.dblClick(row(id));
+const previewTabs = () =>
+  [...document.querySelectorAll("[data-workspace-tabs] .italic")].map(
+    (element) => element.textContent,
+  );
 
 /** A Codex login with these percentages used in its session and weekly windows. */
 const codexAccount = (
@@ -89,7 +95,10 @@ async function openApp({
   panels = {},
   threads = ["alpha", "beta", "gamma"].map((name) => threadWithHistory(name, 1)),
   providers = [codexAccount(CODEX_PROVIDER.instanceId, undefined, [100, 100])],
+  preview = false,
 }: {
+  /** Leaves the first chat as a preview. */
+  preview?: boolean;
   path?: string;
   width?: number;
   saved?: Partial<ReturnType<typeof useWorkspaceTabsStore.getState>>;
@@ -116,6 +125,10 @@ async function openApp({
   const app = await render(<AppRoot router={router} />, { router: false });
   await expect.element(page.getByTestId("composer-editor")).toBeInTheDocument();
   await expect.element(page.getByText("render", { exact: true }).first()).toBeInTheDocument();
+  if (!preview) {
+    const { tabs, keepTab } = useWorkspaceTabsStore.getState();
+    await act(() => tabs.forEach((entry) => keepTab(entry.id)));
+  }
   return {
     router,
     [Symbol.asyncDispose]: async () => {
@@ -152,6 +165,39 @@ it("opens each chat in its own tab, switches between them, and closes to a neigh
   await userEvent.click(nav().getByRole("button", { name: "Close Thread alpha" }));
   await userEvent.click(nav().getByRole("button", { name: "Close Thread gamma" }));
   await expect.poll(tabNames).toEqual(["New thread"]);
+});
+
+it("replaces the preview tab with each chat opened, until one is kept", async () => {
+  await using app = await openApp({ preview: true });
+  await expect.poll(previewTabs).toEqual(["Thread alpha"]);
+  await userEvent.click(row("beta"));
+  await expect.poll(tabNames).toEqual(["Thread beta"]);
+  await userEvent.click(row("gamma"));
+  await expect.poll(tabNames).toEqual(["Thread gamma"]);
+  expect(previewTabs()).toEqual(["Thread gamma"]);
+
+  // Double-clicking the tab keeps it, and the next chat gets a tab of its own.
+  await userEvent.dblClick(tab("Thread gamma"));
+  await expect.poll(previewTabs).toEqual([]);
+  await userEvent.click(row("alpha"));
+  await expect.poll(tabNames).toEqual(["Thread gamma", "Thread alpha"]);
+  expect(previewTabs()).toEqual(["Thread alpha"]);
+
+  // So does double-clicking a thread in the sidebar, which no longer renames it.
+  await userEvent.dblClick(row("beta"));
+  await expect.poll(activeTab).toBe("Thread beta");
+  await expect.poll(previewTabs).toEqual([]);
+  expect(tabNames()).toEqual(["Thread gamma", "Thread beta"]);
+  expect(document.querySelector("[data-thread-item] input")).toBeNull();
+
+  // Sending a prompt keeps it too.
+  await userEvent.click(row("alpha"));
+  await expect.poll(previewTabs).toEqual(["Thread alpha"]);
+  await expect.poll(() => app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/alpha`);
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("hello{Enter}");
+  await expect.poll(previewTabs).toEqual([]);
+  expect(tabNames()).toEqual(["Thread gamma", "Thread beta", "Thread alpha"]);
 });
 
 it("reorders tabs by dragging, without opening the dragged one", async () => {
@@ -510,9 +556,8 @@ it("closes a chat's tab when its thread settles, not when a settled one is opene
   expect(tabNames()).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
 
   // The chat on screen closes once the sidebar has gone to its next thread.
-  const row = page.elementLocator(document.querySelector('[data-thread-item$="alpha"]')!);
-  await userEvent.hover(row);
-  await userEvent.click(row.getByRole("button", { name: "Settle thread", exact: true }));
+  await userEvent.hover(row("alpha"));
+  await userEvent.click(row("alpha").getByRole("button", { name: "Settle thread", exact: true }));
   await expect.poll(() => dispatchedCommands().map(({ type }) => type)).toContain("thread.settle");
   await act(() => publishSettled("alpha"));
   await expect.poll(tabNames).toEqual(["Thread beta", "Thread gamma"]);

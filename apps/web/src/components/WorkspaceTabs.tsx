@@ -569,6 +569,7 @@ function WorkspaceTabStrip({
             useWorkspaceTabsStore.setState({ picking: null });
             if (picking === "tab") {
               leavePanelTab(key);
+              useWorkspaceTabsStore.getState().addChatTab({ threadKey: key, title: thread.title });
               showThread(key);
             } else {
               useWorkspaceTabsStore
@@ -716,6 +717,7 @@ function ChatTab({
       : resolveSidebarThreadStatus(thread, visitedAt ?? thread.lastVisitedAt ?? undefined, null, gt)
           .topStatus;
   const title = thread?.title ?? (tab.title || gt`New thread`);
+  const keep = () => useWorkspaceTabsStore.getState().keepTab(tab.id);
   // The chat on screen needs a second one to split with, so it asks which.
   const split = (direction: SplitDirection) => {
     if (active || thread === null) useWorkspaceTabsStore.setState({ picking: direction });
@@ -729,6 +731,8 @@ function ChatTab({
       active={active}
       beside={beside}
       pinned={tab.pinned === true}
+      detail={tab.preview ? gt`Double-click to keep open` : undefined}
+      onKeep={tab.preview ? keep : undefined}
       onActivate={onActivate}
       onClose={onClose}
       icon={
@@ -746,6 +750,11 @@ function ChatTab({
         <>
           <SplitMenuItems onSplit={split} />
           <MenuSeparator />
+          {tab.preview ? (
+            <MenuItem onClick={keep}>
+              <T>Keep open</T>
+            </MenuItem>
+          ) : null}
           <MenuItem onClick={() => useWorkspaceTabsStore.getState().togglePinned(tab.id)}>
             {tab.pinned ? <T>Unpin tab</T> : <T>Pin tab</T>}
           </MenuItem>
@@ -840,6 +849,7 @@ function TabFrame({
   pinned = false,
   icon,
   menu,
+  onKeep,
   onActivate,
   onClose,
 }: {
@@ -847,7 +857,7 @@ function TabFrame({
   readonly title: string;
   /** What the icon says, for a screen reader. */
   readonly state: string | undefined;
-  /** The chat a panel tab belongs to. */
+  /** The chat a panel tab belongs to, or how to keep a preview. */
   readonly detail?: string | undefined;
   readonly active: boolean;
   readonly beside?: boolean;
@@ -855,6 +865,8 @@ function TabFrame({
   readonly pinned?: boolean;
   readonly icon: ReactNode;
   readonly menu: ReactNode;
+  /** Set for a preview, which a double-click turns into a lasting tab. */
+  readonly onKeep?: (() => void) | undefined;
   readonly onActivate: () => void;
   readonly onClose: () => void;
 }) {
@@ -923,11 +935,12 @@ function TabFrame({
               aria-label={state === undefined ? undefined : `${title}, ${state}`}
               className="flex min-w-0 cursor-pointer items-center before:absolute before:inset-0 before:-z-10 before:rounded-md"
               onClick={onActivate}
+              onDoubleClick={onKeep}
             />
           }
           label={detail ? `${title} · ${detail}` : title}
         >
-          <span className="truncate" dir="auto">
+          <span className={cn("truncate", onKeep && "italic")} dir="auto">
             {title}
           </span>
         </SharedTooltipTrigger>

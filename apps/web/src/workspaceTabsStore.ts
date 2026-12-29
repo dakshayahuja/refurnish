@@ -26,6 +26,8 @@ export type WorkspaceTab =
       readonly title: string;
       /** Pinned tabs come first and close only one at a time. */
       readonly pinned?: boolean;
+      /** Opened to look at, so the next chat opened takes its place. There is only one. */
+      readonly preview?: boolean;
       /**
        * Seen open while its thread was not settled, so settling closes it. A thread opened when it
        * was settled already keeps its tab.
@@ -87,7 +89,12 @@ interface WorkspaceTabsState {
   readonly main: { readonly threadKey: string; readonly draft: boolean } | null;
   /** What the chat picker is open for. */
   readonly picking: "tab" | SplitDirection | null;
+  /** A thread without a tab gets the preview tab. */
   readonly showChat: (chat: { threadKey: string; draft: boolean; title: string }) => void;
+  /** Turns the preview tab into a lasting one. */
+  readonly keepTab: (id: string) => void;
+  /** Shows a thread as `showChat` does, and keeps its tab. */
+  readonly keepChat: (chat: { threadKey: string; title: string }) => void;
   /**
    * Adds a tab without leaving the chat on screen. With `beforeId` it goes before that tab, or last
    * for null, also when the chat has a tab already.
@@ -126,10 +133,16 @@ const pinnedFirst = (tabs: readonly WorkspaceTab[]) => [
   ...tabs.filter((tab) => !isPinned(tab)),
 ];
 
+const withoutPreview = (tabs: readonly WorkspaceTab[], id: string) =>
+  tabs.map((tab) =>
+    tab.id === id && tab.kind === "chat" && tab.preview ? { ...tab, preview: false } : tab,
+  );
+
 /** `split` keeps its tab: it is on screen, however long ago it was opened. */
 export function withChatTab(
   state: Pick<WorkspaceTabsState, "tabs" | "recentIds" | "split">,
   chat: { threadKey: string; draft: boolean; title: string },
+  preview = false,
 ): Pick<WorkspaceTabsState, "tabs" | "recentIds"> {
   const id = chatTabId(chat.threadKey);
   const recentIds = touched(state.recentIds, id);
@@ -143,7 +156,17 @@ export function withChatTab(
       recentIds,
     };
   }
-  const tabs = [...state.tabs, { id, kind: "chat" as const, ...chat }];
+  if (preview) {
+    const replaced = state.tabs.find((tab) => tab.kind === "chat" && tab.preview);
+    const tab = { id, kind: "chat" as const, ...chat, preview };
+    if (replaced !== undefined) {
+      return {
+        tabs: state.tabs.map((entry) => (entry === replaced ? tab : entry)),
+        recentIds: recentIds.filter((entry) => entry !== replaced.id),
+      };
+    }
+  }
+  const tabs = [...state.tabs, { id, kind: "chat" as const, ...chat, preview }];
   const chats = tabs.filter((tab) => tab.kind === "chat" && !isPinned(tab));
   if (chats.length <= MAX_CHAT_TABS) return { tabs, recentIds };
   // More than one when tabs were unpinned.
@@ -163,10 +186,11 @@ function withBackgroundChatTab(
   { threadKey, title }: { threadKey: string; title: string },
 ) {
   const shownId = state.recentIds.at(-1);
-  const next = withChatTab(state, { threadKey, title, draft: false });
-  return shownId === undefined
-    ? next
-    : { tabs: next.tabs, recentIds: touched(next.recentIds, shownId) };
+  const { tabs, recentIds } = withChatTab(state, { threadKey, title, draft: false });
+  return {
+    tabs: withoutPreview(tabs, chatTabId(threadKey)),
+    recentIds: shownId === undefined ? recentIds : touched(recentIds, shownId),
+  };
 }
 
 export function withMain(
@@ -204,6 +228,7 @@ function restoredTab(value: unknown): WorkspaceTab[] {
         draft: tab.draft === true,
         title: typeof tab.title === "string" ? tab.title : "",
         ...(tab.pinned === true && { pinned: true }),
+        ...(tab.preview === true && { preview: true }),
         ...(tab.closesOnSettle === true && { closesOnSettle: true }),
       },
     ];
@@ -237,7 +262,14 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
       main: null,
       picking: null,
       closed: [],
-      showChat: (chat) => set((state) => withChatTab(state, chat)),
+      // Unsent text could be lost sight of with its tab, so a new chat is no preview.
+      showChat: (chat) => set((state) => withChatTab(state, chat, !chat.draft)),
+      keepTab: (id) => set(({ tabs }) => ({ tabs: withoutPreview(tabs, id) })),
+      keepChat: (chat) =>
+        set((state) => {
+          const { tabs, recentIds } = withChatTab(state, { ...chat, draft: false }, true);
+          return { tabs: withoutPreview(tabs, chatTabId(chat.threadKey)), recentIds };
+        }),
       addChatTab: (chat, beforeId) =>
         set((state) => {
           const next = withBackgroundChatTab(state, chat);
@@ -263,7 +295,14 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
             : { split: { ...split, ...change, size: clampSplitSize(change.size ?? split.size) } },
         ),
       closeSplit: () => set({ split: null }),
-      showMain: (main) => set((state) => withMain(state, main)),
+      showMain: (main) =>
+        set((state) => {
+          const next = withMain(state, main);
+          // Both chats are on screen, so the one that moved over cannot be replaced.
+          return next.split === null
+            ? next
+            : { ...next, tabs: withoutPreview(state.tabs, chatTabId(next.split.threadKey)) };
+        }),
       closeTabs: (ids) =>
         set((state) => ({
           tabs: state.tabs.filter((tab) => !ids.includes(tab.id)),
@@ -278,7 +317,7 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
             const index = tabs.findIndex((tab) => tab.id === id);
             const tab = tabs[index];
             if (tab?.kind !== "chat") continue;
-            closed.push({ tab: { ...tab, closesOnSettle: false }, index, after });
+            closed.push({ tab: { ...tab, closesOnSettle: false, preview: false }, index, after });
             tabs = tabs.toSpliced(index, 1);
           }
           return {
@@ -297,7 +336,9 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
         set(({ tabs }) => ({
           tabs: pinnedFirst(
             tabs.map((tab) =>
-              tab.id === id && tab.kind === "chat" ? { ...tab, pinned: !isPinned(tab) } : tab,
+              tab.id === id && tab.kind === "chat"
+                ? { ...tab, pinned: !isPinned(tab), preview: false }
+                : tab,
             ),
           ),
         })),
@@ -305,10 +346,9 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
         set(({ tabs }) => {
           const moving = tabs.find((tab) => tab.id === id);
           const to = tabs.findIndex((tab) => tab.id === targetId);
-          if (moving === undefined || to === -1) return {};
-          return {
-            tabs: pinnedFirst(tabs.filter((tab) => tab !== moving).toSpliced(to, 0, moving)),
-          };
+          if (moving === undefined || to === -1 || id === targetId) return {};
+          const moved = tabs.filter((tab) => tab !== moving).toSpliced(to, 0, moving);
+          return { tabs: withoutPreview(pinnedFirst(moved), id) };
         }),
     }),
     {
@@ -405,6 +445,17 @@ export function enterPanelTab(ref: ScopedThreadRef, surfaceId: string, open?: ()
       },
     },
   }));
+}
+
+/**
+ * The user sent something to this thread or answered its request, so its tab lasts. A side chat or
+ * a subagent has no tab of its own: then it was done from the chat on screen.
+ */
+export function keepUsedChat(ref: ScopedThreadRef) {
+  const { tabs, main, keepTab } = useWorkspaceTabsStore.getState();
+  const id = chatTabId(scopedThreadKey(ref));
+  if (tabs.some((tab) => tab.id === id)) keepTab(id);
+  else if (main !== null) keepTab(chatTabId(main.threadKey));
 }
 
 /** For a thread that is gone. */

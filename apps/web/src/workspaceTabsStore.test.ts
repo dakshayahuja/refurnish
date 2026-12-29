@@ -7,6 +7,7 @@ import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelSto
 import {
   chatTabId,
   enterPanelTab,
+  keepUsedChat,
   leavePanelTab,
   MAX_CHAT_TABS,
   panelTabId,
@@ -18,10 +19,14 @@ const ref = (id: string) => ({
   environmentId: EnvironmentId.make("environment-tabs"),
   threadId: ThreadId.make(id),
 });
-const show = (id: string, draft = false) =>
+const preview = (id: string, draft = false) =>
   useWorkspaceTabsStore
     .getState()
     .showChat({ threadKey: scopedThreadKey(ref(id)), draft, title: id });
+const show = (id: string, draft = false) => {
+  preview(id, draft);
+  useWorkspaceTabsStore.getState().keepTab(chatTabId(scopedThreadKey(ref(id))));
+};
 const names = () =>
   useWorkspaceTabsStore
     .getState()
@@ -55,6 +60,37 @@ describe("workspace tabs", () => {
     expect(names()).toContain("first");
     expect(names()).toContain("terminal:t1");
     expect(names()).not.toContain("chat-1");
+  });
+
+  it("replaces the preview in its place until it is kept, split, moved or pinned", () => {
+    const store = useWorkspaceTabsStore.getState();
+    const key = (id: string) => scopedThreadKey(ref(id));
+    preview("a");
+    show("b");
+    expect(names()).toEqual(["b"]);
+    preview("c");
+    preview("new", true);
+    preview("d");
+    expect(names()).toEqual(["b", "d", "new"]);
+    store.moveTab(chatTabId(key("d")), chatTabId(key("new")));
+    preview("e");
+    store.togglePinned(chatTabId(key("e")));
+    preview("f");
+    store.showMain({ threadKey: key("f"), draft: false });
+    store.openSplit({ threadKey: key("g"), title: "g" }, "right");
+    store.showMain({ threadKey: key("g"), draft: false });
+    preview("h");
+    expect(names()).toEqual(["e", "b", "new", "d", "f", "g", "h"]);
+  });
+
+  it("keeps the chat on screen when something is sent to its side chat", () => {
+    preview("main");
+    useWorkspaceTabsStore
+      .getState()
+      .showMain({ threadKey: scopedThreadKey(ref("main")), draft: false });
+    keepUsedChat(ref("side-chat"));
+    preview("next");
+    expect(names()).toEqual(["main", "next"]);
   });
 
   it("keeps the second chat's tab however many chats follow", () => {

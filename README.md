@@ -15,6 +15,8 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 
 - Chats, terminals and side panel views open as tabs. Use the **+** button, or **Open in new tab** in a chat's menu.
 - Drag tabs to reorder them. Drag a chat from the sidebar onto the tabs to open it there.
+- A click on a chat opens it in a preview tab, with its title in italics, and the next chat you click takes its place. Double-click the chat or its tab to keep it. Sending a prompt, answering an approval or a question, pinning, moving or splitting keeps it too.
+- Double-clicking a chat in the sidebar no longer renames it. Use F2 or **Rename…** in its menu.
 - Settling a chat closes its tab. If it is the chat on screen, the tab closes when you leave it. Pinned tabs stay, and so does a settled chat that you open again.
 - **Pin tab** in a tab's menu keeps it first.
 - Cmd+T opens the **+** menu of the tabs, also from a terminal or with the side panel open. Press Enter for a new chat.
