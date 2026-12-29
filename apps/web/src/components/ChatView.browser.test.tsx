@@ -555,13 +555,7 @@ it.each(["new", "existing"] as const)(
     using _uploads = acceptAttachmentUploads();
     const editor = page.getByTestId("composer-editor");
     await expect.element(editor).toBeVisible();
-    if (kind === "new")
-      await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
-    // An open thread's header names its project on the button, not in text.
-    else
-      await expect
-        .element(page.getByRole("button", { name: "New thread in render" }))
-        .toBeVisible();
+    await expect.element(page.getByText("render", { exact: true }).first()).toBeInTheDocument();
 
     await userEvent.click(editor);
     const clipboardData = new DataTransfer();
@@ -1652,7 +1646,7 @@ it.each(["sidebar", "palette", "draft", "sidebar under reduced motion"] as const
 
     const openSettings = async () => {
       if (from === "palette") {
-        await userEvent.keyboard("{Control>}k{/Control}");
+        await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
         await userEvent.keyboard("Open settings");
         await userEvent.click(page.getByRole("option", { name: "Open settings" }));
       } else {

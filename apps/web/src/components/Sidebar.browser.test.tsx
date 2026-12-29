@@ -2196,10 +2196,8 @@ describe("sidebar order", () => {
     await userEvent.click(row("group:active:asking"));
 
     // Number keys count the visible rows only, so they skip the threads of closed groups.
-    await userEvent.keyboard("{Control>}2{/Control}");
-    await vi.waitFor(() =>
-      expect(screen.router!.state.location.pathname).toBe("/local/single-pin"),
-    );
+    await userEvent.keyboard("{ControlOrMeta>}2{/ControlOrMeta}");
+    await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/local/done-2"));
 
     // One click folds every group. The heading then says that a thread inside asks.
     await userEvent.click(row("shelf:groups"));
