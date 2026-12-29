@@ -855,11 +855,13 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarContent({
   className,
   fixedHeader,
+  stickyTop,
   stickyBottom,
   ...props
 }: React.ComponentProps<"div"> & {
   fixedHeader?: React.ReactNode;
-  /** Height of the rows stuck to the bottom edge. They must not fade, or cover a row scrolled to. */
+  /** Heights of the rows stuck to each edge. They must not fade, or cover a row scrolled to. */
+  stickyTop?: string | undefined;
   stickyBottom?: string | undefined;
 }) {
   return (
@@ -874,13 +876,16 @@ function SidebarContent({
         viewportTabIndex={-1}
         className={cn(
           "h-auto min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:[--fade-size:0.75rem]",
+          stickyTop &&
+            "[&>[data-slot=scroll-area-viewport]]:mask-t-from-100% [&>[data-slot=scroll-area-viewport]]:scroll-pt-(--sidebar-sticky-top)",
           stickyBottom &&
             "[&>[data-slot=scroll-area-viewport]]:mask-b-from-100% [&>[data-slot=scroll-area-viewport]]:scroll-pb-(--sidebar-sticky-bottom)",
         )}
         style={
-          stickyBottom
-            ? ({ "--sidebar-sticky-bottom": stickyBottom } as React.CSSProperties)
-            : undefined
+          {
+            "--sidebar-sticky-top": stickyTop,
+            "--sidebar-sticky-bottom": stickyBottom,
+          } as React.CSSProperties
         }
       >
         {/* overflow-x-clip: touch hit areas (Button's 44px ::after) at the right edge must not give the list a sideways scroll. */}

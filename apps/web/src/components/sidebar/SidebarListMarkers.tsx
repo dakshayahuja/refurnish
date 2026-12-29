@@ -164,7 +164,10 @@ export function SidebarSectionHeader(props: {
   /** Shown after the count. */
   mark?: ReactNode;
   className?: string;
-  /** Holds the heading this far above the bottom edge until the list scrolls to its rows. */
+  /**
+   * Holds the heading this far above the bottom edge until the list scrolls to its rows. Among
+   * them it holds to the top edge, so an open shelf can always be closed.
+   */
   stickyBottom?: string | undefined;
   dragging?: boolean;
   isDropTarget?: boolean;
@@ -186,6 +189,7 @@ export function SidebarSectionHeader(props: {
         // Opaque to the list's edges and over the gap below, so no row shows through.
         props.stickyBottom !== undefined &&
           "sticky z-20 mx-0 bg-sidebar surface-grain px-0.5 after:absolute after:inset-x-0 after:top-full after:h-px after:bg-sidebar",
+        props.stickyBottom !== undefined && props.toggle.expanded && "top-0",
         props.className,
       )}
     >

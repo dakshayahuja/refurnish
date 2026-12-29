@@ -1003,6 +1003,19 @@ it("keeps the Snoozed and Settled headings at the bottom of a list that scrolls"
   expect(rect(first).bottom).toBeLessThan(rect(viewport).bottom);
   expect(row("settled-0")).not.toBeNull();
 
+  // Among its rows the heading stays at the top, over the rows, and a row scrolled to is clear of it.
+  viewport.scrollTop += 100;
+  expect(rect(settled.element()).top).toBeCloseTo(rect(viewport).top, 0);
+  const { left, top } = rect(settled.element());
+  expect(settled.element().contains(document.elementFromPoint(left + 20, top + 4))).toBe(true);
+  first.scrollIntoView({ block: "nearest" });
+  expect(rect(first).top).toBeGreaterThanOrEqual(rect(settled.element()).bottom);
+  // Closed from there, it returns to the bottom.
+  viewport.scrollTop += 100;
+  await userEvent.click(screen.getByTestId("sidebar-settled-shelf-toggle"));
+  await expect.poll(() => row("settled-0")).toBeNull();
+  expect(rect(settled.element()).bottom).toBeCloseTo(rect(viewport).bottom - 1, 0);
+
   // Scrolling is no move, so the next change to the list slides no heading.
   viewport.scrollTop = 50;
   await act(() =>

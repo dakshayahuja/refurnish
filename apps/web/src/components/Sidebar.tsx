@@ -2983,12 +2983,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       header?.focus({ preventScroll: true });
     });
   };
-  // Snoozed and Settled stay at the bottom edge. A drag measures every row where the list puts it,
-  // so they return to their places until the drop.
+  // Snoozed and Settled stay at the bottom edge, or at the top among their rows. A drag measures
+  // every row where the list puts it, so they return to their places until the drop.
   const showsSettled = settledCount > 0;
   const stuckShelves = isSearchingThreads
     ? 0
     : Number(snoozedThreads.length > 0) + Number(showsSettled);
+  const shelfOpen =
+    !isSearchingThreads &&
+    ((snoozedThreads.length > 0 && snoozedShelfExpanded) || (showsSettled && settledShelfExpanded));
   const shelvesStick = dragState === null;
   const needsKeys = new Set(visibleNeeds.map(threadShellKey));
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
@@ -4399,6 +4402,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"
+        stickyTop={shelfOpen ? "calc(2rem + 1px)" : undefined}
         stickyBottom={
           stuckShelves === 0
             ? undefined
