@@ -1,10 +1,15 @@
-import { useAtomValue } from "@effect/atom-react";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { type LimitPace, type LimitPoolMember } from "@t3tools/shared/usageLimits";
+import {
+  AuthProvidersManageScope,
+  type EnvironmentId,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type UsageLimitSourceSnapshots,
+} from "@t3tools/contracts";
+import {
+  type LimitPace,
+  type LimitPoolMember,
+  usageLimitDisplayPercent,
+} from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
@@ -16,7 +21,6 @@ import {
   ClockIcon,
   GaugeIcon,
   Minimize2Icon,
-  RotateCcwIcon,
   TrendingUpIcon,
   type LucideIcon,
 } from "~/classicIcons";
@@ -50,7 +54,6 @@ import {
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   limitReading,
-  limitTone,
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
@@ -200,7 +203,10 @@ export function ThreadDetailsUsage({
             count === 1 &&
             (!pool || driver === provider?.driver);
           const limitRows = (
-            <div key={key} className="col-span-3 flex min-w-0 flex-col">
+            <div
+              key={key}
+              className="col-span-3 mx-px flex min-w-0 flex-wrap gap-x-3 gap-y-1 px-2.5 py-0.5"
+            >
               {limits.flatMap(({ key, reading }) => {
                 const { weeklyMembers } = reading;
                 const props = { anchor: limitsRef, now, showUsed, accountLabel };
@@ -677,7 +683,7 @@ function LimitRow({
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
-  const { window, pool, left, displayed, pace, timeLeft, next, ahead } = reading;
+  const { window, pool, left, displayed, pace, timeLeft, next, ahead, tone } = reading;
   const accounts = pool?.members.length ?? 1;
   const from = member ? poolSources({ members: [member] }) : pool && poolSources(pool);
   const name = member?.account.displayName ?? member?.account.email;
@@ -686,6 +692,7 @@ function LimitRow({
   const sourceLabels = from
     ? [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])]
     : [];
+  const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
   const resetsAt = "members" in window ? next?.member.window.resetsAt : window.resetsAt;
   const resetAt = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   const reset =
@@ -716,6 +723,7 @@ function LimitRow({
       ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
       : gt`${{ label: window.label }}: ${{ left }}% left`;
   const ariaValue = showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`;
+  const wide = member !== undefined || window.label.length > 9 || window.label.includes("·");
   return (
     <Tooltip>
       <TooltipTrigger
@@ -731,42 +739,52 @@ function LimitRow({
               ...(account ? [account] : []),
             ].join(". ")}
             className={cn(
-              THREAD_DETAILS_PANEL_ROW_CLASS,
-              "@container/limit group/limit flex items-center border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-black/[0.06] data-popup-open:bg-black/[0.035] dark:active:bg-white/[0.12] dark:data-popup-open:bg-white/[0.08]",
+              "relative isolate flex min-h-8 min-w-[min(7rem,100%)] grow items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80 outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-black/[0.06] data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:active:bg-white/[0.12] dark:data-popup-open:bg-white/[0.08]",
+              wide ? "basis-full" : "basis-[45%]",
             )}
           />
         }
       >
-        <LimitKindIcon weekly={window.kind === "weekly"} />
-        <span className="-me-1 flex min-w-0 items-center gap-1.5 text-foreground/80 group-hover/limit:text-foreground">
-          <span className="truncate font-medium">{window.label}</span>
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
+        >
+          <span
+            data-limit-fill=""
+            className={cn(
+              "absolute inset-y-0 start-0",
+              tone === "error"
+                ? "bg-error/15"
+                : tone === "warning"
+                  ? "bg-warning/15"
+                  : "bg-foreground/10",
+            )}
+            style={{ width: `${displayed}%` }}
+          />
+          {tick !== null ? (
+            <span
+              className="absolute inset-y-0 w-px border-y-5 border-foreground/50"
+              style={{ insetInlineStart: `clamp(3px, ${tick}%, calc(100% - 4px))` }}
+            />
+          ) : null}
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
+          {window.label}
           {chip ? (
             <AccountChip email={chip} />
           ) : name ? (
-            <span className="truncate">{name}</span>
+            <span className="truncate text-muted-foreground">{name}</span>
           ) : null}
         </span>
-        {reset && !member && accounts === 1 && window.label.length <= 9 ? (
-          <span
-            aria-hidden
-            className="hidden shrink-0 items-center gap-1 text-2xs whitespace-nowrap text-muted-foreground/80 tabular-nums @min-[16rem]/limit:inline-flex"
-          >
-            <RotateCcwIcon className="size-2.5" />
-            {reset.duration}
-          </span>
-        ) : null}
-        <span className="ms-auto inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap tabular-nums">
-          {ahead ? (
-            <TrendingUpIcon className="size-3 self-center text-warning-foreground" aria-hidden />
-          ) : null}
-          <span className={cn("font-medium", limitValueColor(limitTone(left, false)))}>
-            {displayed}%
-          </span>
-          <span className="text-muted-foreground lowercase">
-            {showUsed
-              ? gt({ context: "consumed usage" })`Used`
-              : gt({ context: "remaining usage" })`Left`}
-          </span>
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-0.5 font-medium tabular-nums",
+            limitValueColor(tone),
+            tone && "light:brightness-85",
+          )}
+        >
+          {ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
+          {displayed}%
         </span>
       </TooltipTrigger>
       <TooltipPopup anchor={anchor} side="left" sideOffset={16} describesTrigger={false}>
