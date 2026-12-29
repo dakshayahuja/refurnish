@@ -37,6 +37,10 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 - Snoozed and Settled stay at the bottom of the list while the chats above them scroll. When one is open, its heading stays at the top while you scroll through its chats.
 - Section headings stand out: bold, with a line and more room above. Needs you is amber and Working is blue. A folded section is a quiet title without the line.
 
+**Message box**
+
+- In a new chat, the message box no longer has a hard line under the text. It shades the same way as in other chats.
+
 The install steps below install Maria's version, without these changes. To build this one, use the Node version in `package.json` and run this in a clone:
 
 ```sh

@@ -4779,7 +4779,7 @@ export default function ChatView(props: ChatViewProps) {
                         // Leave room for the activity pill above the draft composer.
                         className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0 group-has-data-[reserve-space]/composer-stack:pb-14"
                         style={
-                          forceExpandedMobileComposer
+                          forceExpandedMobileComposer && isMobileViewport
                             ? { viewTransitionName: MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME }
                             : undefined
                         }
@@ -4794,12 +4794,13 @@ export default function ChatView(props: ChatViewProps) {
                   ) : null}
                   <div
                     ref={draftHeroComposerAnchorRef}
-                    className={cn(
-                      "relative z-10",
-                      // Only while the transition runs: the name stops the glass inside from blurring.
-                      forceExpandedMobileComposer &&
-                        "in-data-[mobile-composer-route-transition=true]:[view-transition-name:t3-mobile-composer]",
-                    )}
+                    className="relative z-10"
+                    // A named element cuts the composer's blur off from what is behind it.
+                    style={
+                      forceExpandedMobileComposer && isMobileViewport
+                        ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
+                        : undefined
+                    }
                   >
                     {activeCaptain !== null && activeThreadRef !== null ? (
                       <CaptainRequests
