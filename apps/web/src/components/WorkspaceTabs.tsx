@@ -89,6 +89,7 @@ import {
   type WorkspaceTab,
 } from "../workspaceTabsStore";
 import { BackgroundThreadContext, CloseChatTabContext } from "./chat/backgroundThread";
+import { threadContextDropTargetProps } from "./chat/threadContextDrag";
 import { OpenChatDialog } from "./OpenChatDialog";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { surfaceTitle } from "./RightPanelTabs";
@@ -109,6 +110,7 @@ import { ScrollArea } from "./ui/scroll-area";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { useSidebarMobile } from "./ui/sidebar";
 import { SplitDropArea } from "./SplitDropArea";
+import { TabDropSpot } from "./TabDropSpot";
 import { SPLIT_WIDTH_PROPERTY, WorkspaceSplit } from "./WorkspaceSplit";
 
 /** The kinds a workspace tab can show; the rest belong beside their chat. */
@@ -360,6 +362,7 @@ function WorkspaceTabStrip({
   const showThread = useShowThread();
   // A press that moves less than this still counts as a click.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const [strip, setStrip] = useState<HTMLElement | null>(null);
   // Where the workspace is, while a chat's tab is dragged.
   const [dropBounds, setDropBounds] = useState<DOMRect | null>(null);
   const dropEdge = useRef<SplitDirection | null>(null);
@@ -460,6 +463,8 @@ function WorkspaceTabStrip({
     <nav
       aria-label={gt`Open tabs`}
       data-workspace-tabs=""
+      ref={setStrip}
+      {...threadContextDropTargetProps()}
       className={cn(
         "relative z-10 flex h-(--workspace-tabs-height) shrink-0 items-end bg-background pr-2 pb-1 pl-2",
         isElectron && "drag-region pr-3 wco:pr-(--workspace-native-controls-inset)",
@@ -522,6 +527,7 @@ function WorkspaceTabStrip({
           }}
         />
       )}
+      <TabDropSpot strip={strip} environmentId={parseScopedThreadKey(threadKey)!.environmentId} />
       {dropBounds === null ? null : (
         <SplitDropArea
           bounds={dropBounds}
@@ -837,6 +843,7 @@ function TabFrame({
         ref={attach}
         style={{ transform: DragCSS.Translate.toString(transform), transition }}
         data-active-workspace-tab={active}
+        data-workspace-tab={id}
         className={cn(
           "group/tab relative isolate flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-2.5 pl-1.5 text-xs",
           pinned ? "max-w-28" : "max-w-48",

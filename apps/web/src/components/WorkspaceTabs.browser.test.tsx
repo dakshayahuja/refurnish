@@ -333,6 +333,46 @@ it("splits with a tab dropped on an edge, also the tab on screen", async () => {
   await expect.poll(activeTab).toBe("Thread alpha");
 });
 
+it("takes a chat dragged from the sidebar as a tab where it is dropped", async () => {
+  await using app = await openApp();
+  await clickRow("beta");
+  const row = document.querySelector<HTMLElement>('[data-thread-item$="gamma"]')!;
+  const from = row.getBoundingClientRect();
+  const fire = (type: string, clientX: number, clientY: number, buttons = 1) =>
+    (type === "pointerdown" ? row.querySelector("a, button, div")! : document).dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        isPrimary: true,
+        buttons,
+        clientX,
+        clientY,
+      }),
+    );
+  const drag = async (over: string, share: number) => {
+    const to = tab(over).element().closest("[data-workspace-tab]")!.getBoundingClientRect();
+    const point = [to.left + to.width * share, to.top + 10] as const;
+    fire("pointerdown", from.x + 20, from.y + 10);
+    fire("pointermove", from.x + 40, from.y + 10);
+    await expect
+      .poll(() => {
+        fire("pointermove", ...point);
+        return document.querySelector("[data-tab-drop-spot]");
+      })
+      .not.toBeNull();
+    fire("pointerup", ...point, 0);
+    await expect.poll(() => document.querySelector("[data-tab-drop-spot]")).toBeNull();
+  };
+  await drag("Thread beta", 0.2);
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread gamma", "Thread beta"]);
+  // The chat on screen stays.
+  expect(activeTab()).toBe("Thread beta");
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/beta`);
+  // One that is open already moves.
+  await drag("Thread beta", 0.8);
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
+});
+
 it("closes the chat last used with the keyboard and brings it back", async () => {
   await using _app = await openApp();
   await clickRow("beta");

@@ -83,8 +83,14 @@ interface WorkspaceTabsState {
   /** What the chat picker is open for. */
   readonly picking: "tab" | SplitDirection | null;
   readonly showChat: (chat: { threadKey: string; draft: boolean; title: string }) => void;
-  /** Adds a tab without leaving the chat on screen. */
-  readonly addChatTab: (chat: { threadKey: string; title: string }) => void;
+  /**
+   * Adds a tab without leaving the chat on screen. With `beforeId` it goes before that tab, or last
+   * for null, also when the chat has a tab already.
+   */
+  readonly addChatTab: (
+    chat: { threadKey: string; title: string },
+    beforeId?: string | null,
+  ) => void;
   readonly openSplit: (
     chat: { threadKey: string; title: string },
     direction: SplitDirection,
@@ -225,7 +231,19 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
       picking: null,
       closed: [],
       showChat: (chat) => set((state) => withChatTab(state, chat)),
-      addChatTab: (chat) => set((state) => withBackgroundChatTab(state, chat)),
+      addChatTab: (chat, beforeId) =>
+        set((state) => {
+          const next = withBackgroundChatTab(state, chat);
+          const id = chatTabId(chat.threadKey);
+          if (beforeId === undefined || beforeId === id) return next;
+          const added = next.tabs.filter((tab) => tab.id === id);
+          const others = next.tabs.filter((tab) => tab.id !== id);
+          const index = others.findIndex((tab) => tab.id === beforeId);
+          return {
+            ...next,
+            tabs: pinnedFirst(others.toSpliced(index === -1 ? others.length : index, 0, ...added)),
+          };
+        }),
       openSplit: (chat, direction) =>
         set((state) => ({
           ...withBackgroundChatTab(state, chat),
