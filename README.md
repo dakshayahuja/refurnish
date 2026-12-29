@@ -27,7 +27,7 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 
 **Usage limits**
 
-- The sidebar shows limits under Settled, in place of the limit warning. With several accounts, the row names the one with the most left. Hover over it to see what is left and when it resets for every account.
+- The sidebar shows limits under Settled, in place of the limit warning. With several accounts, the row shows the one with the most left. Hover over it to see what is left and when it resets for every account.
 - Thread details show Session and Weekly as filled tiles under the provider icon and account name. Click the name to fold them.
 - The Usage page has a card for each provider with both windows, and fits the limits, the spend and the chart on one screen.
 

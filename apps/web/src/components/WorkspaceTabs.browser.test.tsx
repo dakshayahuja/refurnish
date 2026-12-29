@@ -685,7 +685,7 @@ it("shows the limits under the thread list instead of a warning", async () => {
   expect(document.querySelector("[data-sidebar-notices]")).toBeNull();
 });
 
-it("names the account with the most left, and lists every account when pointed at", async () => {
+it("shows the most left of a provider's accounts, and lists every account when pointed at", async () => {
   await using _app = await openApp({
     providers: [
       codexAccount(CODEX_PROVIDER.instanceId, "Personal", [40, 26]),
@@ -699,7 +699,7 @@ it("names the account with the most left, and lists every account when pointed a
     .element(page.getByRole("button", { name: "Personal", expanded: true }))
     .toBeVisible();
   const row = page.getByRole("link", { name: /^Codex Work Weekly: 87% left/ });
-  await expect.element(row).toHaveTextContent("Work87%");
+  await expect.element(row).toHaveTextContent("Codex87%");
   await userEvent.hover(row);
   await expect
     .poll(() => document.querySelector('[data-slot="tooltip-popup"]')?.textContent)

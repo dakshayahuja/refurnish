@@ -47,8 +47,8 @@ const fillTone = (tone: UsageTone) =>
       : "bg-sidebar-foreground/45";
 
 /**
- * What is left of each provider's limit, under the thread list. With several accounts it names the
- * one with the most left, the one to use next: their average is no one's limit. It reads the snapshots the
+ * What is left of each provider's limit, under the thread list. With several accounts it reads the
+ * one with the most left, the one to use next: their average is no one's limit. The card names it. It reads the snapshots the
  * servers push and sends no requests, like the Usage page's meters, whose rows it shares.
  */
 export const SidebarLimits = memo(function SidebarLimits() {
@@ -70,7 +70,6 @@ export const SidebarLimits = memo(function SidebarLimits() {
     return {
       row,
       provider,
-      account,
       name: account === null ? provider : `${provider} ${account}`,
       window: roomiest?.window ?? row.binding,
       reading: roomiest?.reading ?? row.reading,
@@ -117,7 +116,7 @@ export const SidebarLimits = memo(function SidebarLimits() {
       </div>
       {expanded ? (
         <ul className="flex flex-col gap-px">
-          {rows.map(({ row, provider, account, name, window, reading, segments }) => {
+          {rows.map(({ row, provider, name, window, reading, segments }) => {
             const reset = timeUntil(reading);
             return (
               <li key={row.key} className="list-none">
@@ -146,8 +145,7 @@ export const SidebarLimits = memo(function SidebarLimits() {
                       className="size-4 shrink-0"
                       iconClassName="size-3.5"
                     />
-                    {/* The icon already says which provider it is. */}
-                    <span className="w-16 shrink-0 truncate">{account ?? provider}</span>
+                    <span className="w-16 shrink-0 truncate">{provider}</span>
                     <LimitBar segments={segments} className="flex-1" />
                     <span
                       className={cn("w-8 shrink-0 text-end tabular-nums", textTone(reading.tone))}
