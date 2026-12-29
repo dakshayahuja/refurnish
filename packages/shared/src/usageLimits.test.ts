@@ -581,6 +581,29 @@ describe("pools", () => {
     ]);
   });
 
+  it("names a login after the machine that named it, whichever reports first", () => {
+    const login = (displayName: string) => ({
+      entry: { target: { label: displayName } },
+      serverConfig: {
+        providers: [
+          provider({
+            driver: claude,
+            instanceId: ProviderInstanceId.make("claude"),
+            displayName,
+            auth: { status: "authenticated", email: "me@example.com" },
+            usageLimits: { checkedAt, windows: [window] },
+          }),
+        ],
+      },
+    });
+    const names = (...order: string[]) =>
+      collectLimitAccounts(
+        new Map(order.map((name) => [EnvironmentId.make(`env-${name}`), login(name)])),
+      ).map((account) => account.displayName);
+    expect(names("Claude", "Personal")).toEqual(["Personal"]);
+    expect(names("Personal", "Claude")).toEqual(["Personal"]);
+  });
+
   it.each([
     [
       "one remote hub under environment-local ids",

@@ -8,9 +8,10 @@ import { memo } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { useClientSettings } from "../../hooks/useSettings";
+import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
+import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
   type LimitReading,
@@ -20,9 +21,20 @@ import {
 } from "../chat/ThreadDetailsUsage.logic";
 import { providerClients } from "../settings/providerDriverMeta";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useSidebarMobile } from "../ui/sidebar";
-import { type MeterRow, meterRows, meterSegments } from "../usage/meterReadings";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import {
+  accountTag,
+  isScoped,
+  type MeterRow,
+  meterRows,
+  type MeterSegment,
+  meterSegments,
+  sessionHours,
+} from "../usage/meterReadings";
+
+// Quick to open: the card is the reason to point at a row.
+const CARD_DELAY_MS = 120;
 
 const EXPANDED_KEY = "classic:sidebar:limits-expanded";
 
@@ -103,62 +115,56 @@ export const SidebarLimits = memo(function SidebarLimits() {
             const reset = timeUntil(row.reading);
             return (
               <li key={row.key} className="list-none">
-                <SharedTooltipTrigger
-                  side="right"
-                  render={
-                    <Link
-                      to="/usage"
-                      onClick={() => {
-                        if (isMobile) setOpenMobile(false);
-                      }}
-                      aria-label={[
-                        `${label} ${row.binding.label}: ${valueOf(row.reading.displayed)}`,
-                        ...(reset ? [gt`Resets in ${{ duration: reset }}`] : []),
-                        gt`Open usage`,
-                      ].join(". ")}
-                      className="flex h-7 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                <Tooltip>
+                  <TooltipTrigger
+                    delay={CARD_DELAY_MS}
+                    render={
+                      <Link
+                        to="/usage"
+                        onClick={() => {
+                          if (isMobile) setOpenMobile(false);
+                        }}
+                        aria-label={[
+                          `${label} ${row.binding.label}: ${valueOf(row.reading.displayed)}`,
+                          ...(reset ? [gt`Resets in ${{ duration: reset }}`] : []),
+                          gt`Open usage`,
+                        ].join(". ")}
+                        className="flex h-7 items-center gap-2 rounded-md px-2 text-xs text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                      />
+                    }
+                  >
+                    <ProviderInstanceIcon
+                      driverKind={row.pool.driver}
+                      displayName={label}
+                      indicatorBackground="var(--sidebar)"
+                      className="size-4 shrink-0"
+                      iconClassName="size-3.5"
                     />
-                  }
-                  label={
-                    <LimitDetails
+                    <span className="w-16 shrink-0 truncate">{label}</span>
+                    <LimitBar segments={row.segments} className="flex-1" />
+                    <span
+                      className={cn(
+                        "w-8 shrink-0 text-end tabular-nums",
+                        textTone(row.reading.tone),
+                      )}
+                    >
+                      {row.reading.displayed}%
+                    </span>
+                    <span className="w-12 shrink-0 truncate text-end text-inbox-detail tabular-nums text-muted-foreground">
+                      {reset}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipPopup side="right" align="end" sideOffset={10}>
+                    <LimitCard
                       row={row}
+                      label={label}
                       now={now}
                       showUsed={showUsed}
                       valueOf={valueOf}
                       timeUntil={timeUntil}
                     />
-                  }
-                >
-                  <ProviderInstanceIcon
-                    driverKind={row.pool.driver}
-                    displayName={label}
-                    indicatorBackground="var(--sidebar)"
-                    className="size-4 shrink-0"
-                    iconClassName="size-3.5"
-                  />
-                  <span className="w-14 shrink-0 truncate">{label}</span>
-                  <span aria-hidden className="flex h-1.5 min-w-0 flex-1 gap-0.5">
-                    {row.segments.map((segment) => (
-                      <span
-                        key={segment.key}
-                        className="min-w-0 flex-1 overflow-hidden rounded-full bg-sidebar-foreground/10"
-                      >
-                        <span
-                          className={cn("block h-full rounded-full", fillTone(segment.tone))}
-                          style={{ width: `${segment.displayed}%` }}
-                        />
-                      </span>
-                    ))}
-                  </span>
-                  <span
-                    className={cn("w-8 shrink-0 text-end tabular-nums", textTone(row.reading.tone))}
-                  >
-                    {row.reading.displayed}%
-                  </span>
-                  <span className="w-12 shrink-0 truncate text-end text-inbox-detail tabular-nums text-muted-foreground">
-                    {reset}
-                  </span>
-                </SharedTooltipTrigger>
+                  </TooltipPopup>
+                </Tooltip>
               </li>
             );
           })}
@@ -168,46 +174,122 @@ export const SidebarLimits = memo(function SidebarLimits() {
   );
 });
 
-/** Every window the provider reports, and each account's share when it pools several. */
-function LimitDetails({
+/** One segment per account, filled to what it has left. */
+function LimitBar({
+  segments,
+  className,
+}: {
+  readonly segments: readonly MeterSegment[];
+  readonly className?: string;
+}) {
+  return (
+    <span aria-hidden className={cn("flex h-1.5 min-w-0 gap-0.5", className)}>
+      {segments.map((segment) => (
+        <span
+          key={segment.key}
+          className="min-w-0 flex-1 overflow-hidden rounded-full bg-sidebar-foreground/10"
+        >
+          <span
+            className={cn("block h-full rounded-full", fillTone(segment.tone))}
+            style={{ width: `${segment.displayed}%` }}
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** One provider's limits: each window with its reset, each account's share, and saved resets. */
+function LimitCard({
   row,
+  label,
   now,
   showUsed,
   valueOf,
   timeUntil,
 }: {
   readonly row: MeterRow;
+  readonly label: string;
   readonly now: number;
   readonly showUsed: boolean;
   readonly valueOf: (percent: number) => string;
   readonly timeUntil: (reading: LimitReading) => string | null;
 }) {
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const untilReset = (resetsAt: string | undefined) => {
+    const left = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt) - now;
+    return left > 0 ? formatDuration(left, m) : null;
+  };
+  const credits = row.pool.accounts.flatMap((account) =>
+    account.limits.resetCredits ? [{ account, credits: account.limits.resetCredits }] : [],
+  );
   return (
-    <div className="flex flex-col gap-1.5 py-0.5">
+    <div className="flex w-72 flex-col gap-3 p-1.5 text-xs tabular-nums">
+      <div className="text-sm font-medium">{label}</div>
       {row.windows.map((window) => {
         const reading = limitReading(window, now, showUsed);
         const reset = timeUntil(reading);
+        const resetsAt = limitResetsAt(reading);
         const segments = meterSegments(window, showUsed);
+        const hours = sessionHours(window);
         return (
-          <div key={`${window.kind}:${window.id}`}>
-            <div className="flex justify-between gap-4 tabular-nums">
-              <span>{window.label}</span>
-              <span>{[valueOf(reading.displayed), reset].filter(Boolean).join(" · ")}</span>
+          <div key={`${window.kind}:${window.id}`} className="flex flex-col gap-1">
+            <div className="flex justify-between gap-4">
+              <span>
+                {hours === null ? window.label : gt`${{ limit: window.label }} · ${{ hours }}h`}
+              </span>
+              <span className={cn("shrink-0 font-medium", textTone(reading.tone))}>
+                {valueOf(reading.displayed)}
+              </span>
             </div>
-            {segments.length > 1
+            <LimitBar segments={segments} />
+            {reset && resetsAt !== undefined ? (
+              <div className="flex justify-between gap-4 text-muted-foreground">
+                <span>{gt`Resets in ${{ duration: reset }}`}</span>
+                <span>{formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m)}</span>
+              </div>
+            ) : null}
+            {segments.length > 1 && !isScoped(window)
               ? segments.map((segment) => (
                   <div
                     key={segment.key}
-                    className="flex justify-between gap-4 ps-2 tabular-nums opacity-70"
+                    className="flex justify-between gap-4 text-muted-foreground"
                   >
-                    <span>{segment.tag}</span>
-                    <span>{`${segment.displayed}%`}</span>
+                    <span className="min-w-0 truncate">{segment.tag}</span>
+                    <span className="shrink-0">
+                      {[`${segment.displayed}%`, untilReset(segment.window?.resetsAt)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </div>
                 ))
               : null}
           </div>
         );
       })}
+      {credits.length > 0 ? (
+        <div className="flex flex-col gap-1 border-t border-border/60 pt-2">
+          {credits.map(({ account, credits: { availableCount, nextExpiresAt } }) => {
+            const expires = untilReset(nextExpiresAt);
+            return (
+              <div key={account.key} className="flex justify-between gap-4">
+                <span className="min-w-0 truncate">
+                  {[gt`Resets available`, credits.length > 1 ? accountTag(account) : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                <span className="shrink-0">
+                  {availableCount > 0 && expires
+                    ? gt`${{ count: availableCount }}, expires in ${{ duration: expires }}`
+                    : availableCount}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }

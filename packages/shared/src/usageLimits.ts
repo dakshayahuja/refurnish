@@ -481,16 +481,16 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     const hubEmail = [previous, next].some(
       (account) => account.environments.length === 0 && account.email,
     );
-    const isDriverName = (name: string | null) =>
+    const isDefaultName = (name: string | null) =>
       name?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase();
-    const { displayName, namedBy } =
-      [previous, next].find(
-        (account) => account.displayName && !isDriverName(account.displayName),
-      ) ?? (previous.displayName === null ? next : previous);
+    // One machine can name the login while another still calls it by the provider's name.
+    const displayName =
+      previous.displayName === null || (isDefaultName(previous.displayName) && next.displayName)
+        ? next.displayName
+        : previous.displayName;
     accounts.set(key, {
       ...previous,
-      displayName: hubEmail && isDriverName(displayName) ? null : displayName,
-      namedBy,
+      displayName: hubEmail && isDefaultName(displayName) ? null : displayName,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
       environments,

@@ -25,6 +25,23 @@ export function accountTag(account: LimitAccount): string | null {
   return account.displayName ?? (account.email ? accountInitials(account.email) : null);
 }
 
+/** Tags for accounts shown side by side: a repeated name adds what tells the accounts apart. */
+function accountTags(accounts: readonly LimitAccount[]): readonly (string | null)[] {
+  const names = accounts.map(accountTag);
+  const details = [
+    (account: LimitAccount) => (account.email ? accountInitials(account.email) : undefined),
+    (account: LimitAccount) => account.environments[0]?.label ?? account.sourceLabel ?? undefined,
+  ];
+  return accounts.map((account, index) => {
+    const name = names[index]!;
+    const twins = accounts.filter((_, other) => names[other] === name);
+    if (name === null || twins.length < 2) return name;
+    const detail = details.find((read) => new Set(twins.map(read)).size === twins.length);
+    const own = detail?.(account);
+    return own === undefined || own === name ? name : `${name} · ${own}`;
+  });
+}
+
 export interface MeterSegment {
   readonly key: string;
   readonly account: LimitAccount;
@@ -51,7 +68,7 @@ export interface MeterRow {
  * A window scoped to some models (Claude's per model allowance) binds only those models.
  * Antigravity meters Claude and GPT apart from its own Gemini models, in "3p-" windows.
  */
-function isScoped(window: LimitPoolWindow) {
+export function isScoped(window: LimitPoolWindow) {
   const member = window.members[0];
   return (
     member?.window.modelIds !== undefined ||
@@ -82,8 +99,9 @@ export function bindingWindow(
 }
 
 export function meterSegments(window: LimitPoolWindow, showUsed: boolean): readonly MeterSegment[] {
-  return window.columns.flatMap((column): MeterSegment[] => {
-    const tag = accountTag(column.account);
+  const tags = accountTags(window.columns.map((column) => column.account));
+  return window.columns.flatMap((column, index): MeterSegment[] => {
+    const tag = tags[index]!;
     if (column.window === null) {
       return window.kind === "monthly" && column.account.limits.zeroSpendCap
         ? [
@@ -135,6 +153,12 @@ export function meterRows(
       },
     ];
   });
+}
+
+/** The hours a session window runs, such as 5; the other kinds are named by their length. */
+export function sessionHours(window: LimitPoolWindow): number | null {
+  const hours = (window.members[0]?.window.windowDurationMins ?? 0) / 60;
+  return window.kind === "session" && hours >= 1 && Number.isInteger(hours) ? hours : null;
 }
 
 /** Where the even pace tick sits on a meter, in the same direction as its fill. */

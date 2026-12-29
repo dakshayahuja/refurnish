@@ -1,0 +1,119 @@
+/* Larger limits on the Usage page: a heading per provider over one meter per limit, each with
+   what is left and when it resets. It overrides UsagePane.css, so every selector is more
+   specific than the one there. */
+
+[data-usage-pane] [data-usage-column] {
+  max-width: calc(880px + var(--workspace-gutter-start) + var(--workspace-gutter-end));
+}
+
+[data-usage-meters] > [data-usage-meter-row] {
+  --usage-name-col: 136px;
+  --usage-end-col: 116px;
+  row-gap: 10px;
+  padding: 16px 0 18px;
+}
+[data-usage-meters] > [data-usage-meter-row]:first-child {
+  padding-top: 6px;
+}
+[data-usage-meters] > [data-usage-meter-row] + [data-usage-meter-row] {
+  border-top: 1px solid var(--usage-line);
+}
+
+[data-usage-meter-row] > [data-usage-meter-head] {
+  grid-column: 1 / -1;
+  justify-self: start;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+[data-usage-meter-row] > [data-usage-meter-head]:disabled {
+  background: transparent;
+  cursor: default;
+}
+[data-usage-meter-row] [data-usage-meter-name] {
+  gap: 8px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+[data-usage-meter-chevron] {
+  width: 14px;
+  height: 14px;
+  color: var(--usage-icon);
+}
+[data-usage-meter-head][aria-expanded="true"] > [data-usage-meter-chevron] {
+  transform: rotate(180deg);
+}
+
+[data-usage-main-window] {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+[data-usage-main-reading] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+[data-usage-main-label] {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+[data-usage-main-window] [data-usage-meter-figure] {
+  font-size: 26px;
+  line-height: 32px;
+}
+[data-usage-main-window] [data-usage-meter] {
+  height: 44px;
+}
+/* The pace mark shows above and below the bar only, so it never crosses a label. */
+[data-usage-main-window] [data-usage-meter] > [data-usage-pace] {
+  background: linear-gradient(
+    color-mix(in srgb, var(--foreground) 60%, transparent) 9px,
+    transparent 9px calc(100% - 9px),
+    color-mix(in srgb, var(--foreground) 60%, transparent) calc(100% - 9px)
+  );
+}
+[data-usage-main-window] [data-usage-segment-label] {
+  gap: 7px;
+  padding-inline: 10px;
+  font-weight: 500;
+}
+[data-usage-main-window] [data-usage-tag] {
+  max-width: 12em;
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 17px;
+}
+[data-usage-segment-reset] {
+  margin-inline-start: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+[data-usage-main-window] [data-usage-meter-reset-time] {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+}
+[data-usage-main-window] [data-usage-meter-reset] > [data-usage-muted] {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@container (max-width: 560px) {
+  [data-usage-meters] > [data-usage-meter-row] {
+    --usage-name-col: 92px;
+    --usage-end-col: 84px;
+  }
+  [data-usage-main-window] [data-usage-meter-figure] {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  [data-usage-main-window] [data-usage-meter] {
+    height: 36px;
+  }
+}

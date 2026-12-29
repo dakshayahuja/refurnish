@@ -317,10 +317,12 @@ it("draws four accounts as one meter per provider with the picker's thresholds",
   await using screen = await renderUsage(FOUR_ACCOUNTS);
   const rows = screen.container.querySelectorAll("[data-usage-meter-row]");
   expect(rows).toHaveLength(3);
+  // Session and weekly are both always in view, with a segment per account in each.
+  expect(screen.container.querySelectorAll("[data-usage-main-window]")).toHaveLength(6);
   expect(screen.container.querySelectorAll("[data-usage-meter] [data-usage-segment]")).toHaveLength(
-    4,
+    8,
   );
-  const figure = (index: number) => rows[index]!.querySelector("[data-usage-meter-figure]")!;
+  const figure = (index: number) => rows[index]!.querySelectorAll("[data-usage-meter-figure]")[1]!;
   // Codex is out. Claude has half left with three quarters of the week to go, so it is ahead of
   // pace, which the picker warns about too. Gemini pools 0% and 19% to 10%, the error threshold.
   expect(figure(0).textContent).toContain("0%");
@@ -331,7 +333,7 @@ it("draws four accounts as one meter per provider with the picker's thresholds",
   expect(figure(2).getAttribute("data-usage-tone")).toBe("error");
   // Two accounts on one provider each keep their own tag and percent inline.
   await expect.element(screen.getByText("AE").first()).toBeVisible();
-  expect(rows[2]!.querySelectorAll("[data-usage-segment-label]")).toHaveLength(2);
+  expect(rows[2]!.querySelectorAll("[data-usage-segment-label]")).toHaveLength(4);
   // A single account repeats the row's number, so its segment carries no label.
   expect(rows[1]!.querySelectorAll("[data-usage-segment-label]")).toHaveLength(0);
   expect(rows[1]!.querySelector("[data-usage-pace]")).not.toBeNull();
@@ -406,28 +408,15 @@ it("draws four accounts as one meter per provider with the picker's thresholds",
   );
 });
 
-it("keeps twelve accounts on three rows and opens one provider's windows at a time", async () => {
+it("keeps twelve accounts on three rows and needs nothing opened to see their limits", async () => {
   await using screen = await renderUsage(TWELVE_ACCOUNTS);
   expect(screen.container.querySelectorAll("[data-usage-meter-row]")).toHaveLength(3);
   expect(screen.container.querySelectorAll("[data-usage-meter] [data-usage-segment]")).toHaveLength(
-    12,
+    24,
   );
-  for (const name of ["Codex", "Claude", "Antigravity"]) {
-    const head = screen.getByRole("button", { name: new RegExp(name) }).first();
-    await expect.element(head).toBeVisible();
-  }
   const heads = screen.container.querySelectorAll<HTMLButtonElement>("[data-usage-meter-head]");
-  heads[0]!.click();
-  await vi.waitFor(() =>
-    expect(screen.container.querySelectorAll("[data-usage-meter-detail]")).toHaveLength(1),
-  );
-  expect(screen.container.querySelector("[data-usage-window-line]")?.textContent).toContain(
-    "Session",
-  );
-  heads[1]!.click();
-  await vi.waitFor(() => expect(heads[1]!.getAttribute("aria-expanded")).toBe("true"));
-  expect(heads[0]!.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.container.querySelectorAll("[data-usage-meter-detail]")).toHaveLength(1);
+  // Every limit is already in view, so there is nothing to open.
+  expect([...heads].map((head) => head.disabled)).toEqual([true, true, true]);
 
   // A provider row opens in place to its share bars and models, one provider at a time.
   const rows = screen.container.querySelectorAll<HTMLButtonElement>("[data-usage-row-name]");
@@ -465,6 +454,18 @@ it("keeps a spent Claude and GPT quota off Antigravity's main meter", async () =
   });
   await using screen = await render(<UsageMeters presentations={presentations} now={NOW} />);
   const row = screen.container.querySelector("[data-usage-meter-row]")!;
-  expect(row.querySelector("[data-usage-meter-figure]")!.textContent).toContain("20%");
-  expect(row.querySelector("[data-usage-meter-reset]")!.textContent).toContain("Weekly");
+  const main = [...row.querySelectorAll("[data-usage-main-window]")].map(
+    (line) => line.textContent,
+  );
+  expect(main).toHaveLength(2);
+  expect(main[1]).toContain("Weekly20%");
+  // Its own limits stay in view; the other models' limit opens with the row.
+  expect(row.querySelector("[data-usage-window-line]")).toBeNull();
+  await screen
+    .getByRole("button", { name: /Antigravity/ })
+    .first()
+    .click();
+  await expect
+    .poll(() => row.querySelector("[data-usage-window-line]")?.textContent)
+    .toContain("Claude and GPT weekly");
 });

@@ -1,3 +1,4 @@
+import "./UsageLimitsLarge.css";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import {
   CHATGPT_USAGE_URL,
@@ -37,7 +38,7 @@ import {
   type RefObject,
 } from "react";
 
-import { ExternalLinkIcon, RotateCcwIcon } from "~/classicIcons";
+import { ChevronDownIcon, ExternalLinkIcon, RotateCcwIcon } from "~/classicIcons";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
@@ -55,15 +56,19 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ResetCreditDialog, useResetCredit } from "./UsageLimits";
 import {
   accountTag,
+  isScoped,
   meterRows,
   meterSegments,
   paceTickPercent,
+  sessionHours,
   type MeterRow,
   type MeterSegment,
 } from "./meterReadings";
 
 // A segment narrower than this drops its inline tag and percent; the card still has them.
 const SEGMENT_LABEL_MIN_WIDTH = 72;
+// From this width a segment also says when its account resets.
+const SEGMENT_RESET_MIN_WIDTH = 170;
 const SEGMENT_GAP = 3;
 
 // The limits kept in view under a provider's meter, picked in its context menu.
@@ -234,23 +239,15 @@ function MeterRowView({
   readonly links: readonly ExternalUsageLink[];
   readonly showChatGptSharing: boolean;
 }) {
-  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
   const m = useMessages();
   const detailId = useId();
-  const { reading, pool, binding } = row;
+  const { pool, binding } = row;
   const label = driverLabel(pool.driver);
-  const resetsAt = limitResetsAt(reading);
-  const resetMs = resetsAt === undefined ? null : Date.parse(resetsAt) - now;
-  const resetText =
-    resetMs === null || !Number.isFinite(resetMs)
-      ? null
-      : resetMs <= 0
-        ? gt({ context: "a usage window resets" })`now`
-        : formatDuration(resetMs, m);
-  const tick = paceTickPercent(reading, showUsed);
-  const bindingLabel = windowLabel(pool, binding, m);
-  const otherWindows = row.windows.filter((window) => window !== binding);
+  // The provider's own limits stay in view; one that covers only some models opens with the row.
+  const mainWindows = row.windows.filter((window) => window === binding || !isScoped(window));
+  const otherWindows = row.windows.filter((window) => !mainWindows.includes(window));
+  const canOpen = otherWindows.length > 0 || links.length > 0 || showChatGptSharing;
   const [shownLimits, setShownLimits] = useLocalStorage(
     SHOWN_LIMITS_KEY,
     NO_SHOWN_LIMITS,
@@ -285,8 +282,9 @@ function MeterRowView({
       <button
         type="button"
         data-usage-meter-head=""
-        aria-expanded={open}
+        aria-expanded={canOpen ? open : undefined}
         aria-controls={open ? detailId : undefined}
+        disabled={!canOpen}
         onClick={onToggle}
       >
         <span data-usage-meter-name="">
@@ -294,36 +292,20 @@ function MeterRowView({
             driverKind={pool.driver}
             displayName={label}
             indicatorBackground="var(--background)"
-            className="size-4"
-            iconClassName="size-3.5"
+            className="size-5"
+            iconClassName="size-4.5"
           />
           <span>{label}</span>
         </span>
-        <span data-usage-meter-figure="" data-usage-tone={reading.tone ?? undefined}>
-          {reading.displayed}%
-          <small>
-            {showUsed ? (
-              <T context="consumed usage percentage">used</T>
-            ) : (
-              <T context="remaining usage percentage">left</T>
-            )}
-          </small>
-        </span>
-      </button>
-      <SegmentedMeter row={row} tick={tick} now={now} />
-      <div data-usage-meter-reset="">
-        {resetText ? (
-          <span
-            data-usage-meter-reset-time=""
-            aria-label={gt`Resets in ${{ duration: resetText }}`}
-          >
-            <RotateCcwIcon aria-hidden />
-            {resetText}
-          </span>
+        {pool.accounts.length > 1 ? (
+          <span data-usage-muted="">{gt`${{ count: pool.accounts.length }} accounts`}</span>
         ) : null}
-        <span data-usage-muted="">{bindingLabel}</span>
-      </div>
-      {open || lines.length > 0 ? (
+        {canOpen ? <ChevronDownIcon data-usage-meter-chevron="" aria-hidden /> : null}
+      </button>
+      {mainWindows.map((window) => (
+        <MainWindow key={`${window.kind}:${window.id}`} pool={pool} window={window} now={now} />
+      ))}
+      {(open && canOpen) || lines.length > 0 ? (
         <div id={detailId} data-usage-meter-detail="">
           {lines.map((window) => (
             <WindowLine key={`${window.kind}:${window.id}`} pool={pool} window={window} now={now} />
@@ -335,11 +317,6 @@ function MeterRowView({
               ))}
               {showChatGptSharing ? <ChatGptUsageButton size="xs" /> : null}
             </div>
-          ) : null}
-          {otherWindows.length === 0 && links.length === 0 && !showChatGptSharing ? (
-            <p data-usage-muted-line="">
-              <T>No other windows</T>
-            </p>
           ) : null}
         </div>
       ) : null}
@@ -377,6 +354,74 @@ function MeterRowView({
           </MenuGroup>
         </MenuPopup>
       </Menu>
+    </div>
+  );
+}
+
+/** One of the provider's own limits: what is left, each account's share, and when it resets. */
+function MainWindow({
+  pool,
+  window,
+  now,
+}: {
+  readonly pool: LimitPool;
+  readonly window: LimitPoolWindow;
+  readonly now: number;
+}) {
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const gt = useGT();
+  const m = useMessages();
+  const reading = limitReading(window, now, showUsed);
+  const resetsAt = limitResetsAt(reading);
+  const resetMs = resetsAt === undefined ? null : Date.parse(resetsAt) - now;
+  const resetText =
+    resetMs === null || !Number.isFinite(resetMs)
+      ? null
+      : resetMs <= 0
+        ? gt({ context: "a usage window resets" })`now`
+        : formatDuration(resetMs, m);
+  const hours = sessionHours(window);
+  const label = windowLabel(pool, window, m);
+  return (
+    <div data-usage-main-window="">
+      <div data-usage-main-reading="">
+        <span data-usage-main-label="">
+          {hours === null ? label : gt`${{ limit: label }} · ${{ hours }}h`}
+        </span>
+        <span data-usage-meter-figure="" data-usage-tone={reading.tone ?? undefined}>
+          {reading.displayed}%
+          <small>
+            {showUsed ? (
+              <T context="consumed usage percentage">used</T>
+            ) : (
+              <T context="remaining usage percentage">left</T>
+            )}
+          </small>
+        </span>
+      </div>
+      <SegmentedMeter
+        window={window}
+        segments={meterSegments(window, showUsed)}
+        tick={paceTickPercent(reading, showUsed)}
+        now={now}
+      />
+      <div data-usage-meter-reset="">
+        {resetText ? (
+          <span
+            data-usage-meter-reset-time=""
+            aria-label={gt`Resets in ${{ duration: resetText }}`}
+          >
+            <RotateCcwIcon aria-hidden />
+            {resetText}
+          </span>
+        ) : null}
+        {resetsAt !== undefined && resetMs !== null && resetMs > 0 ? (
+          <span data-usage-muted="">
+            {formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m)}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -433,11 +478,13 @@ function WindowLine({
 }
 
 function SegmentedMeter({
-  row,
+  window,
+  segments,
   tick,
   now,
 }: {
-  readonly row: MeterRow;
+  readonly window: LimitPoolWindow;
+  readonly segments: readonly MeterSegment[];
   readonly tick: number | null;
   readonly now: number;
 }) {
@@ -450,29 +497,32 @@ function SegmentedMeter({
     measure();
     return observeResize(meter, measure);
   }, [meter]);
-  const count = row.segments.length;
+  const count = segments.length;
   const segmentWidth = count === 0 ? 0 : (width - SEGMENT_GAP * (count - 1)) / count;
   // A single account's segment would repeat the row's number.
   const showLabels = count > 1 && segmentWidth >= SEGMENT_LABEL_MIN_WIDTH;
+  const showResets = showLabels && segmentWidth >= SEGMENT_RESET_MIN_WIDTH;
   return (
     <div ref={setMeter} data-usage-meter="">
-      {row.segments.map((segment) =>
+      {segments.map((segment) =>
         segment.account.redeem ? (
           <RedeemableSegment
             key={segment.key}
             segment={segment}
-            pool={row.binding}
+            pool={window}
             redeemAt={segment.account.redeem}
             showLabel={showLabels}
+            showReset={showResets}
             now={now}
           />
         ) : (
           <SegmentButton
             key={segment.key}
             segment={segment}
-            pool={row.binding}
+            pool={window}
             redeem={null}
             showLabel={showLabels}
+            showReset={showResets}
             now={now}
           />
         ),
@@ -516,12 +566,14 @@ function SegmentButton({
   pool,
   redeem,
   showLabel,
+  showReset,
   now,
 }: {
   readonly segment: MeterSegment;
   readonly pool: LimitPoolWindow;
   readonly redeem: ReturnType<typeof useResetCredit> | null;
   readonly showLabel: boolean;
+  readonly showReset: boolean;
   readonly now: number;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
@@ -587,6 +639,9 @@ function SegmentButton({
         <span aria-hidden data-usage-segment-label="">
           {segment.tag ? <span data-usage-tag="">{segment.tag}</span> : null}
           {window ? `${segment.displayed}%` : gt`$0 cap`}
+          {showReset && window ? (
+            <span data-usage-segment-reset="">{formatResetsIn(window, now, m, "refill")}</span>
+          ) : null}
         </span>
       ) : null}
     </PopoverTrigger>
