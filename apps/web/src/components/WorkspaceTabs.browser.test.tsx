@@ -130,6 +130,23 @@ it("opens each chat in its own tab, switches between them, and closes to a neigh
   await expect.poll(tabNames).toEqual(["New thread"]);
 });
 
+it("reorders tabs by dragging, without opening the dragged one", async () => {
+  await using _app = await openApp();
+  await clickRow("beta");
+  await clickRow("gamma");
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
+  await userEvent.dragAndDrop(tab("Thread alpha"), tab("Thread gamma"), { steps: 8 });
+  await expect.poll(tabNames).toEqual(["Thread beta", "Thread gamma", "Thread alpha"]);
+  expect(activeTab()).toBe("Thread gamma");
+  // dnd-kit swallows clicks for 50 ms after a drop.
+  await expect
+    .poll(async () => {
+      await userEvent.click(tab("Thread alpha"));
+      return activeTab();
+    })
+    .toBe("Thread alpha");
+});
+
 it("shows a terminal as a tab of its own and gives the chat back", async () => {
   await using app = await openApp();
   await newTerminal();

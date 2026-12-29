@@ -78,6 +78,8 @@ interface WorkspaceTabsState {
   /** One chat is never on screen twice: the second chat becoming the main one trades places. */
   readonly showMain: (main: { threadKey: string; draft: boolean }) => void;
   readonly closeTabs: (ids: readonly string[]) => void;
+  /** Puts a tab where another one is; the tabs between them shift over. */
+  readonly moveTab: (id: string, targetId: string) => void;
 }
 
 export const chatTabId = (threadKey: string) => `chat:${threadKey}`;
@@ -213,6 +215,13 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
           tabs: state.tabs.filter((tab) => !ids.includes(tab.id)),
           recentIds: state.recentIds.filter((id) => !ids.includes(id)),
         })),
+      moveTab: (id, targetId) =>
+        set(({ tabs }) => {
+          const moving = tabs.find((tab) => tab.id === id);
+          const to = tabs.findIndex((tab) => tab.id === targetId);
+          if (moving === undefined || to === -1) return {};
+          return { tabs: tabs.filter((tab) => tab !== moving).toSpliced(to, 0, moving) };
+        }),
     }),
     {
       name: "classic:workspace-tabs",

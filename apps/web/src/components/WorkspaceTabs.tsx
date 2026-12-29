@@ -1,3 +1,14 @@
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dnd-kit/modifiers";
+import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS as DragCSS } from "@dnd-kit/utilities";
 import { useAtomValue } from "@effect/atom-react";
 import {
   parseScopedThreadKey,
@@ -133,6 +144,8 @@ const OUTER_STYLE = {
 
 // Narrower than this, two chats and a side panel do not fit in a row.
 const THREE_COLUMNS_WIDTH = 1500;
+
+const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
 
 const scrollIntoView = (node: HTMLElement | null) =>
   node?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -323,6 +336,11 @@ function WorkspaceTabStrip({
   const splitKey = split?.threadKey;
   const picking = useWorkspaceTabsStore((state) => state.picking);
   const showThread = useShowThread();
+  // A press that moves less than this still counts as a click.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (over) useWorkspaceTabsStore.getState().moveTab(String(active.id), String(over.id));
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records what the route shows in the persisted tab store
   useEffect(() => {
@@ -399,31 +417,43 @@ function WorkspaceTabStrip({
         data-drag-region-clipped-no-drag=""
       >
         <div className="flex h-7 w-max items-center gap-1">
-          {tabs.map((tab, index) =>
-            gone.includes(tab.id) ? null : tab.kind === "chat" ? (
-              <ChatTab
-                key={tab.id}
-                tab={tab}
-                active={tab.id === activeId}
-                beside={tab.threadKey === splitKey}
-                onActivate={() => activate(tab)}
-                onClose={() => closeChats([tab])}
-                onCloseOthers={() =>
-                  closeChats(tabs.filter((entry) => entry.kind === "chat" && entry !== tab))
-                }
-                onCloseToRight={() =>
-                  closeChats(tabs.slice(index + 1).filter((entry) => entry.kind === "chat"))
-                }
-              />
-            ) : (
-              <PanelTab
-                key={tab.id}
-                tab={tab}
-                active={tab.id === activeId}
-                onActivate={() => activate(tab)}
-              />
-            ),
-          )}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={TAB_DRAG_MODIFIERS}
+            onDragEnd={onDragEnd}
+          >
+            <SortableContext
+              items={tabs.map((tab) => tab.id)}
+              strategy={horizontalListSortingStrategy}
+            >
+              {tabs.map((tab, index) =>
+                gone.includes(tab.id) ? null : tab.kind === "chat" ? (
+                  <ChatTab
+                    key={tab.id}
+                    tab={tab}
+                    active={tab.id === activeId}
+                    beside={tab.threadKey === splitKey}
+                    onActivate={() => activate(tab)}
+                    onClose={() => closeChats([tab])}
+                    onCloseOthers={() =>
+                      closeChats(tabs.filter((entry) => entry.kind === "chat" && entry !== tab))
+                    }
+                    onCloseToRight={() =>
+                      closeChats(tabs.slice(index + 1).filter((entry) => entry.kind === "chat"))
+                    }
+                  />
+                ) : (
+                  <PanelTab
+                    key={tab.id}
+                    tab={tab}
+                    active={tab.id === activeId}
+                    onActivate={() => activate(tab)}
+                  />
+                ),
+              )}
+            </SortableContext>
+          </DndContext>
         </div>
       </ScrollArea>
       <AddTabMenu threadKey={threadKey} tabs={tabs} onShowChat={() => leavePanelTab(threadKey)} />
@@ -582,6 +612,7 @@ function ChatTab({
   };
   return (
     <TabFrame
+      id={tab.id}
       title={title}
       state={status?.label}
       active={active}
@@ -660,6 +691,7 @@ function PanelTab({
   };
   return (
     <TabFrame
+      id={tab.id}
       title={titleOf(surface)}
       state={undefined}
       detail={thread?.title}
@@ -682,6 +714,7 @@ function PanelTab({
 }
 
 function TabFrame({
+  id,
   title,
   state,
   detail,
@@ -692,6 +725,7 @@ function TabFrame({
   onActivate,
   onClose,
 }: {
+  readonly id: string;
   readonly title: string;
   /** What the icon says, for a screen reader. */
   readonly state: string | undefined;
@@ -705,11 +739,14 @@ function TabFrame({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const attach = (node: HTMLElement | null) => {
+    setNodeRef(node);
+    if (active) scrollIntoView(node);
+  };
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 });
   const [menuOpen, setMenuOpen] = useState(false);
   const openMenu = (event: MouseEvent<HTMLDivElement>) => {
-    // React bubbles events from the portaled menu here; only the tab's own DOM counts.
-    if (!event.currentTarget.contains(event.target as Node)) return;
     event.preventDefault();
     const bounds = event.currentTarget.getBoundingClientRect();
     // The keyboard menu key reports no pointer position.
@@ -721,47 +758,53 @@ function TabFrame({
     setMenuOpen(true);
   };
   return (
-    <div
-      ref={active ? scrollIntoView : undefined}
-      data-active-workspace-tab={active}
-      className={cn(
-        "group/tab relative isolate flex h-7 max-w-48 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-2.5 pl-1.5 text-xs",
-        active
-          ? "bg-accent text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid"
-          : beside
-            ? "bg-accent/50 text-foreground"
-            : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-      )}
-      onMouseDown={(event) => {
-        if (event.button === 1) event.preventDefault();
-      }}
-      onAuxClick={(event) => {
-        if (event.button !== 1 || !event.currentTarget.contains(event.target as Node)) return;
-        event.preventDefault();
-        onClose();
-      }}
-      onContextMenu={openMenu}
-    >
-      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={onClose}>
-        {icon}
-      </PanelTabCloseButton>
-      <SharedTooltipTrigger
-        side="bottom"
-        render={
-          <button
-            type="button"
-            aria-current={active ? "page" : undefined}
-            aria-label={state === undefined ? undefined : `${title}, ${state}`}
-            className="flex min-w-0 cursor-pointer items-center before:absolute before:inset-0 before:-z-10 before:rounded-md"
-            onClick={onActivate}
-          />
-        }
-        label={detail ? `${title} · ${detail}` : title}
+    <>
+      {/* The menu stays outside the tab: React would bubble its events there and start a drag. */}
+      <div
+        {...listeners}
+        ref={attach}
+        style={{ transform: DragCSS.Translate.toString(transform), transition }}
+        data-active-workspace-tab={active}
+        className={cn(
+          "group/tab relative isolate flex h-7 max-w-48 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-2.5 pl-1.5 text-xs",
+          active
+            ? "bg-accent text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid"
+            : beside
+              ? "bg-accent/50 text-foreground"
+              : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+          isDragging && "z-10 bg-background text-foreground shadow-md hover:bg-background",
+        )}
+        onMouseDown={(event) => {
+          if (event.button === 1) event.preventDefault();
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          onClose();
+        }}
+        onContextMenu={openMenu}
       >
-        <span className="truncate" dir="auto">
-          {title}
-        </span>
-      </SharedTooltipTrigger>
+        <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={onClose}>
+          {icon}
+        </PanelTabCloseButton>
+        <SharedTooltipTrigger
+          side="bottom"
+          render={
+            <button
+              type="button"
+              aria-current={active ? "page" : undefined}
+              aria-label={state === undefined ? undefined : `${title}, ${state}`}
+              className="flex min-w-0 cursor-pointer items-center before:absolute before:inset-0 before:-z-10 before:rounded-md"
+              onClick={onActivate}
+            />
+          }
+          label={detail ? `${title} · ${detail}` : title}
+        >
+          <span className="truncate" dir="auto">
+            {title}
+          </span>
+        </SharedTooltipTrigger>
+      </div>
       <Menu open={menuOpen} onOpenChange={setMenuOpen}>
         <MenuPopup
           align="start"
@@ -773,7 +816,7 @@ function TabFrame({
           {menu}
         </MenuPopup>
       </Menu>
-    </div>
+    </>
   );
 }
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
 import {
+  chatTabId,
   enterPanelTab,
   leavePanelTab,
   MAX_CHAT_TABS,
@@ -68,6 +69,20 @@ describe("workspace tabs", () => {
     show("other");
     show("draft");
     expect(names()).toEqual(["draft", "other"]);
+  });
+
+  it("moves a tab to another one's place, either way", () => {
+    for (const id of ["a", "b", "c", "d"]) show(id);
+    const move = (id: string, target: string) => {
+      const idOf = (name: string) => chatTabId(scopedThreadKey(ref(name)));
+      useWorkspaceTabsStore.getState().moveTab(idOf(id), idOf(target));
+    };
+    move("a", "c");
+    expect(names()).toEqual(["b", "c", "a", "d"]);
+    move("d", "b");
+    expect(names()).toEqual(["d", "b", "c", "a"]);
+    move("d", "closed meanwhile");
+    expect(names()).toEqual(["d", "b", "c", "a"]);
   });
 
   it("puts a closed panel back closed, and at its normal size", () => {
