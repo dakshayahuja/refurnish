@@ -98,7 +98,8 @@ export const SidebarLimits = memo(function SidebarLimits() {
         <CollapsibleSectionHeader
           expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
-          variant="plain"
+          variant="section"
+          tone={expanded ? "strong" : "muted"}
         >
           {gt`Limits`}
           {/* Closed, the heading still says which limit is about to run out. */}

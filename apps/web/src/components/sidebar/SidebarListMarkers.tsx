@@ -115,14 +115,15 @@ export function SidebarDraftsSection(props: {
   children: ReactNode;
 }) {
   return (
-    <SortableSidebarMarker marker="drafts" data-testid="sidebar-drafts" className="relative">
+    <SortableSidebarMarker marker="drafts" data-testid="sidebar-drafts" className="relative pt-3">
       <div className="mx-0.5 mb-px h-8">
         <CollapsibleSectionHeader
           data-sidebar-row="shelf:drafts"
           aria-label={`${props.label} ${props.count}`}
           onClick={props.toggle.onToggle}
           expanded={props.toggle.expanded}
-          variant="plain"
+          variant="section"
+          tone={props.toggle.expanded ? "strong" : "muted"}
           data-testid="sidebar-drafts-shelf-toggle"
         >
           {props.label}
@@ -138,15 +139,21 @@ export function SidebarDraftsSection(props: {
   );
 }
 
+const sectionHeadings = {
+  // The Pinned and Groups headings are also drag boundaries, which the drag preview measures
+  // one pixel short. A pixel taller with the boundary's negative margin, they sit as the others do.
+  "pinned-header": { tone: "strong", className: "-mb-px h-[calc(2rem+1px)]" },
+  "groups-header": { tone: "strong", className: "-mb-px h-[calc(2.75rem+1px)] pt-3" },
+  "needs-header": { tone: "warning", className: "h-11 pt-3" },
+  "working-header": { tone: "info", className: "h-11 pt-3" },
+  "idle-header": { tone: "strong", className: "h-11 pt-3" },
+  // The drag preview reads the interface scale from these two, so they stay 2rem tall.
+  "snoozed-header": { tone: "strong", className: "h-8" },
+  "settled-header": { tone: "strong", className: "h-8" },
+} as const;
+
 export function SidebarSectionHeader(props: {
-  marker:
-    | "pinned-header"
-    | "groups-header"
-    | "needs-header"
-    | "working-header"
-    | "idle-header"
-    | "snoozed-header"
-    | "settled-header";
+  marker: keyof typeof sectionHeadings;
   label: string;
   /** Shown beside the label so every section keeps its divider. */
   count: number;
@@ -158,28 +165,30 @@ export function SidebarSectionHeader(props: {
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
   const shelf = props.marker.replace("-header", "");
+  const heading = sectionHeadings[props.marker];
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn(
-        "relative mx-0.5 h-8",
-        // The Pinned and Groups headings are also drag boundaries, which the drag preview measures
-        // one pixel short. A pixel taller with the boundary's negative margin, they sit as the others do.
-        (props.marker === "pinned-header" || props.marker === "groups-header") &&
-          "-mb-px h-[calc(2rem+1px)]",
-        props.className,
-      )}
+      className={cn("relative mx-0.5", heading.className, props.className)}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
         // A mark names its own state, so the content names the button.
         aria-label={props.mark ? undefined : `${props.label} ${props.count}`}
-        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
-        expanded={props.count > 0 ? props.toggle.expanded : undefined}
-        variant="plain"
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
+        onClick={props.toggle.onToggle}
+        expanded={props.toggle.expanded}
+        variant="section"
+        tone={
+          props.isDropTarget
+            ? "accent"
+            : props.toggle.expanded
+              ? heading.tone
+              : props.dragging
+                ? "emphasized"
+                : "muted"
+        }
+        data-testid={`sidebar-${shelf}-shelf-toggle`}
       >
         {props.label}
         <span className="ms-1.5 text-inbox-detail font-normal tabular-nums opacity-80">

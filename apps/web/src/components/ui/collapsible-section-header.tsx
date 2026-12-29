@@ -6,6 +6,9 @@ const tones = {
   muted: { label: "text-sidebar-muted-foreground", line: "bg-sidebar-border/50" },
   emphasized: { label: "text-sidebar-foreground/80", line: "bg-sidebar-foreground/25" },
   accent: { label: "text-primary", line: "bg-primary/50" },
+  strong: { label: "text-sidebar-foreground", line: "bg-sidebar-foreground/20" },
+  info: { label: "text-info-foreground", line: "bg-info-foreground/40" },
+  warning: { label: "text-warning-foreground", line: "bg-warning-foreground/40" },
 } as const;
 
 export function CollapsibleSectionHeader({
@@ -18,23 +21,25 @@ export function CollapsibleSectionHeader({
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded?: boolean | undefined;
   tone?: keyof typeof tones;
-  /** `plain` is the title and its count alone: no rule, no chevron. Closed, it reads fainter. */
-  variant?: "default" | "panel" | "plain";
+  /** `section` starts a part of the sidebar: a rule leads to its rows. Closed, it is a quiet title. */
+  variant?: "default" | "panel" | "section";
   accessory?: ReactNode;
 }) {
-  const plain = variant === "plain";
-  const className = cn(
-    "flex h-8 w-full items-center gap-2 rounded-md text-left text-xs font-medium",
-    expanded !== undefined
-      ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-      : "select-none",
-    variant === "panel" ? "ps-2 pe-2.5" : "px-2",
-    plain && !expanded && tone === "muted" ? "text-sidebar-muted-foreground/60" : tones[tone].label,
-  );
-  const content = (
-    <>
+  const section = variant === "section";
+  return (
+    <button
+      {...buttonProps}
+      type="button"
+      aria-expanded={expanded}
+      className={cn(
+        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        variant === "panel" ? "ps-2 pe-2.5" : "px-2",
+        section && expanded ? "text-inbox-title font-semibold" : "text-xs font-medium",
+        tones[tone].label,
+      )}
+    >
       <span className="min-w-0 truncate">{children}</span>
-      {plain ? null : (
+      {section && !expanded ? null : (
         <span
           aria-hidden
           // A header with a trailing count drops its rule so it doesn't read as a leader.
@@ -42,7 +47,7 @@ export function CollapsibleSectionHeader({
         />
       )}
       {accessory}
-      {expanded !== undefined && !plain ? (
+      {section ? null : (
         <ChevronDownIcon
           aria-hidden
           className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
