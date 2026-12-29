@@ -81,6 +81,9 @@ Also:
 
 ## Install
 
+> [!NOTE]
+> These steps install Maria's version, not this fork. To build this fork, see [What this fork adds](#what-this-fork-adds).
+
 > [!WARNING]
 > A custom frontend has full access to your T3 Code desktop app. It can read your conversations and projects, use your connected environments and run commands with your permissions. This one is experimental, and every update can change its code. The source is in this repository. Only install it if you trust the person behind it.
 
@@ -108,6 +111,9 @@ Set this up for me: https://mariasupersecretnewcustomfrontendt3codeexperiment.pa
 ```
 
 ## Update
+
+> [!NOTE]
+> This updates Maria's version. Do not run it on a folder that holds this fork: it replaces the build with hers. To update this fork, pull the `dakshay` branch and build it again.
 
 ```sh
 bash ~/.local/share/classic-frontend/.classic/update.sh
