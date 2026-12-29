@@ -93,7 +93,11 @@ import { threadContextDropTargetProps } from "./chat/threadContextDrag";
 import { OpenChatDialog } from "./OpenChatDialog";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { surfaceTitle } from "./RightPanelTabs";
-import { resolveSidebarThreadStatus, TopStatusIcon } from "./sidebar/SidebarThreadRow";
+import {
+  JumpHintBadge,
+  resolveSidebarThreadStatus,
+  TopStatusIcon,
+} from "./sidebar/SidebarThreadRow";
 import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
 import { Button } from "./ui/button";
 import {
@@ -111,6 +115,7 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { useSidebarMobile } from "./ui/sidebar";
 import { SplitDropArea } from "./SplitDropArea";
 import { TabDropSpot } from "./TabDropSpot";
+import { TabNumbersContext, useTabJumpKeys } from "./tabJumpKeys";
 import { SPLIT_WIDTH_PROPERTY, WorkspaceSplit } from "./WorkspaceSplit";
 
 /** The kinds a workspace tab can show; the rest belong beside their chat. */
@@ -275,6 +280,12 @@ export function WorkspaceTabs({
           draft={draft}
           makesRoom={makesRoom}
           body={body}
+          onShowMain={() => {
+            setSecondUsed(false);
+            const focused = document.activeElement;
+            if (focused instanceof HTMLElement && focused.closest("[data-workspace-split]"))
+              focused.blur();
+          }}
         />
       ) : null}
       <div
@@ -339,6 +350,7 @@ function WorkspaceTabStrip({
   draft,
   makesRoom,
   body,
+  onShowMain,
 }: {
   readonly ref: Ref<TabStripHandle>;
   readonly threadKey: string;
@@ -347,6 +359,8 @@ function WorkspaceTabStrip({
   readonly makesRoom: boolean;
   /** The workspace under the strip. */
   readonly body: HTMLElement | null;
+  /** Gives the main chat the keys. */
+  readonly onShowMain: () => void;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -418,6 +432,7 @@ function WorkspaceTabStrip({
   }, [goneKey]);
 
   const activate = (tab: WorkspaceTab) => {
+    onShowMain();
     if (tab.id === activeId) return;
     if (tab.kind === "chat") {
       leavePanelTab(tab.threadKey);
@@ -433,6 +448,10 @@ function WorkspaceTabStrip({
     }
     if (tab.threadKey !== threadKey) showThread(tab.threadKey);
   };
+  const numbered = useTabJumpKeys(strip, (id) => {
+    const tab = tabs.find((entry) => entry.id === id);
+    if (tab) activate(tab);
+  });
   const closeChats = (closing: readonly WorkspaceTab[]) => {
     const ids = closing.map((tab) => tab.id);
     const index = tabs.findIndex((tab) => tab.id === activeId);
@@ -491,27 +510,29 @@ function WorkspaceTabStrip({
               items={tabs.map((tab) => tab.id)}
               strategy={horizontalListSortingStrategy}
             >
-              {tabs.map((tab, index) =>
-                gone.includes(tab.id) ? null : tab.kind === "chat" ? (
-                  <ChatTab
-                    key={tab.id}
-                    tab={tab}
-                    active={tab.id === activeId}
-                    beside={tab.threadKey === splitKey}
-                    onActivate={() => activate(tab)}
-                    onClose={() => closeChats([tab])}
-                    onCloseOthers={() => closeChats(othersToClose(tabs, tab))}
-                    onCloseToRight={() => closeChats(othersToClose(tabs.slice(index + 1)))}
-                  />
-                ) : (
-                  <PanelTab
-                    key={tab.id}
-                    tab={tab}
-                    active={tab.id === activeId}
-                    onActivate={() => activate(tab)}
-                  />
-                ),
-              )}
+              <TabNumbersContext value={numbered}>
+                {tabs.map((tab, index) =>
+                  gone.includes(tab.id) ? null : tab.kind === "chat" ? (
+                    <ChatTab
+                      key={tab.id}
+                      tab={tab}
+                      active={tab.id === activeId}
+                      beside={tab.threadKey === splitKey}
+                      onActivate={() => activate(tab)}
+                      onClose={() => closeChats([tab])}
+                      onCloseOthers={() => closeChats(othersToClose(tabs, tab))}
+                      onCloseToRight={() => closeChats(othersToClose(tabs.slice(index + 1)))}
+                    />
+                  ) : (
+                    <PanelTab
+                      key={tab.id}
+                      tab={tab}
+                      active={tab.id === activeId}
+                      onActivate={() => activate(tab)}
+                    />
+                  ),
+                )}
+              </TabNumbersContext>
             </SortableContext>
           </DndContext>
         </div>
@@ -822,6 +843,7 @@ function TabFrame({
     setNodeRef(node);
     if (active) scrollIntoView(node);
   };
+  const number = use(TabNumbersContext).indexOf(id) + 1;
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 });
   const [menuOpen, setMenuOpen] = useState(false);
   const openMenu = (event: MouseEvent<HTMLDivElement>) => {
@@ -888,6 +910,11 @@ function TabFrame({
             {title}
           </span>
         </SharedTooltipTrigger>
+        {number > 0 ? (
+          <span className="pointer-events-none absolute start-0.5 rounded-sm bg-background">
+            <JumpHintBadge label={`⌃${number}`} />
+          </span>
+        ) : null}
       </div>
       <Menu open={menuOpen} onOpenChange={setMenuOpen}>
         <MenuPopup

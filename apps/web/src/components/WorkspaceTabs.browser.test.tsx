@@ -415,6 +415,35 @@ it("closes the chat last used with the keyboard and brings it back", async () =>
   expect(activeTab()).toBe("Thread beta");
 });
 
+it("goes to a tab by its number, also from a terminal and a second chat", async () => {
+  await using _app = await openApp();
+  await clickRow("beta");
+  await clickRow("gamma");
+  const hints = () => [...nav().element().querySelectorAll("kbd")].map((hint) => hint.textContent);
+  await userEvent.keyboard("{Control>}");
+  await expect.poll(hints).toEqual(["⌃1", "⌃2", "⌃3"]);
+  await userEvent.keyboard("2");
+  await expect.poll(activeTab).toBe("Thread beta");
+  await userEvent.keyboard("{/Control}");
+  await expect.poll(hints).toEqual([]);
+
+  await newTerminal();
+  await expect.poll(() => document.activeElement?.closest("[data-terminal-owner]")).toBeTruthy();
+  await userEvent.keyboard("{Control>}1{/Control}");
+  await expect.poll(activeTab).toBe("Thread alpha");
+  await userEvent.keyboard("{Control>}4{/Control}");
+  await expect.poll(activeTab).toBe("Terminal 1");
+  await userEvent.keyboard("{Control>}1{/Control}");
+  await expect.poll(activeTab).toBe("Thread alpha");
+
+  // Typing goes to the chat it names, not on to the second one.
+  await rowMenu("gamma", "Split right");
+  await userEvent.click(secondChat().getByTestId("composer-editor"));
+  await userEvent.keyboard("{Control>}1{/Control}");
+  await userEvent.keyboard("hello");
+  await expect.poll(() => mainComposer()?.textContent).toBe("hello");
+});
+
 it("pins a tab first and keeps it when the others close", async () => {
   await using _app = await openApp();
   await clickRow("beta");
