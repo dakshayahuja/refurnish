@@ -28,7 +28,13 @@ const panel = (id: string) =>
 
 describe("workspace tabs", () => {
   beforeEach(() => {
-    useWorkspaceTabsStore.setState({ tabs: [], recentIds: [], panelView: null });
+    useWorkspaceTabsStore.setState({
+      tabs: [],
+      recentIds: [],
+      panelView: null,
+      split: null,
+      main: null,
+    });
     useRightPanelStore.setState({ byThreadKey: {} });
   });
 
@@ -44,6 +50,17 @@ describe("workspace tabs", () => {
     expect(names()).toContain("first");
     expect(names()).toContain("terminal:t1");
     expect(names()).not.toContain("chat-1");
+  });
+
+  it("keeps the second chat's tab however many chats follow", () => {
+    show("main");
+    useWorkspaceTabsStore
+      .getState()
+      .openSplit({ threadKey: scopedThreadKey(ref("second")), title: "second" }, "right");
+    for (let index = 0; index < MAX_CHAT_TABS; index++) show(`chat-${index}`);
+    expect(names()).toHaveLength(MAX_CHAT_TABS);
+    expect(names()).toContain("second");
+    expect(names()).not.toContain("main");
   });
 
   it("keeps a sent draft in its place", () => {
@@ -86,14 +103,34 @@ describe("workspace tabs", () => {
     expect(panelTabId(scopedThreadKey(ref("a")), "terminal:t1")).toContain("terminal:t1");
   });
 
+  it("trades the two chats, and ends the split when a draft would become the second", () => {
+    const key = (id: string) => scopedThreadKey(ref(id));
+    const store = () => useWorkspaceTabsStore.getState();
+    store().showMain({ threadKey: key("a"), draft: false });
+    show("a");
+    store().openSplit({ threadKey: key("b"), title: "b" }, "down");
+    expect(store().recentIds.at(-1)).toContain("a");
+    store().showMain({ threadKey: key("b"), draft: false });
+    expect(store().split).toEqual({ threadKey: key("a"), direction: "down", size: 50 });
+    store().showMain({ threadKey: key("draft"), draft: true });
+    expect(store().split?.threadKey).toBe(key("a"));
+    store().showMain({ threadKey: key("a"), draft: false });
+    expect(store().split).toBeNull();
+  });
+
   it("survives a damaged save", async () => {
     const { name, storage } = useWorkspaceTabsStore.persist.getOptions();
     const damaged = {
       tabs: [null, { kind: "chat" }, { kind: "panel", threadKey: 3 }],
       panelView: 7,
+      split: { threadKey: "x", size: "wide" },
     };
     await storage!.setItem(name!, { state: damaged as never, version: 0 });
     await useWorkspaceTabsStore.persist.rehydrate();
-    expect(useWorkspaceTabsStore.getState()).toMatchObject({ tabs: [], panelView: null });
+    expect(useWorkspaceTabsStore.getState()).toMatchObject({
+      tabs: [],
+      panelView: null,
+      split: null,
+    });
   });
 });

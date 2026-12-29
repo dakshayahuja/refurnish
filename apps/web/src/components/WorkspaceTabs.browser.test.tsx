@@ -46,7 +46,7 @@ const clickRow = (id: string) =>
 async function openApp({
   path = `/${ENVIRONMENT_ID}/alpha`,
   width = 1280,
-  saved = { tabs: [], recentIds: [], panelView: null },
+  saved = { tabs: [], recentIds: [], panelView: null, split: null, main: null, picking: null },
   panels = {},
 }: {
   path?: string;
@@ -199,6 +199,159 @@ it("reopens the same tabs after a reload", async () => {
   await expect.poll(activeTab).toBe("Terminal 1");
   await userEvent.click(tab("Thread beta"));
   await expect.poll(chatHidden).toBe("false");
+});
+
+const secondChat = () => page.getByRole("region", { name: "Second chat" });
+const secondTitle = () => document.querySelector("[data-workspace-split] h2")?.textContent ?? null;
+const mainComposer = () => document.querySelector("[data-testid='composer-editor']");
+const rowMenu = async (id: string, item: string) => {
+  await userEvent.click(
+    page.elementLocator(document.querySelector(`[data-thread-item$="${id}"]`)!),
+    { button: "right" },
+  );
+  await userEvent.click(page.getByRole("menuitem", { name: item }));
+};
+
+it("puts a second chat beside the first, trades their places, and closes", async () => {
+  await using app = await openApp();
+  await expect.poll(tabNames).toEqual(["Thread alpha"]);
+  const composer = mainComposer();
+  await rowMenu("beta", "Split right");
+  await expect.poll(secondTitle).toBe("Thread beta");
+  await expect.element(secondChat().getByTestId("composer-editor")).toBeVisible();
+  // The first chat keeps its place, its route and its editor.
+  expect(mainComposer()).toBe(composer);
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/alpha`);
+  expect(tabNames()).toEqual(["Thread alpha", "Thread beta"]);
+
+  // Its panel buttons stay on its own side.
+  const pane = document.querySelector("[data-workspace-split]")!;
+  const controls = document.querySelector("[data-workspace-titlebar-controls]")!;
+  await expect
+    .poll(() => controls.getBoundingClientRect().right <= pane.getBoundingClientRect().left)
+    .toBe(true);
+
+  // Choosing the second chat trades places, so no chat is on screen twice.
+  await clickRow("beta");
+  await expect.poll(secondTitle).toBe("Thread alpha");
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/beta`);
+  expect(document.querySelectorAll("[data-testid='composer-editor']")).toHaveLength(2);
+  await userEvent.click(secondChat().getByRole("button", { name: "Swap the two chats" }));
+  await expect.poll(secondTitle).toBe("Thread beta");
+
+  // Another chat takes the main view and leaves the second one alone.
+  await clickRow("gamma");
+  await expect.poll(activeTab).toBe("Thread gamma");
+  expect(secondTitle()).toBe("Thread beta");
+
+  await userEvent.click(secondChat().getByRole("button", { name: "Move below" }));
+  await expect
+    .poll(
+      () =>
+        document.querySelector("[data-workspace-split]")!.getBoundingClientRect().top >
+        mainComposer()!.getBoundingClientRect().top,
+    )
+    .toBe(true);
+  await userEvent.click(secondChat().getByRole("button", { name: "Close split" }));
+  await expect.poll(secondTitle).toBeNull();
+  await expect.poll(activeTab).toBe("Thread gamma");
+});
+
+it("moves the second chat below while the side panel is open", async () => {
+  await using _app = await openApp();
+  await rowMenu("beta", "Split right");
+  const place = () =>
+    document.querySelector("[data-workspace-split]")?.getAttribute("data-workspace-split");
+  await expect.poll(place).toBe("right");
+  const togglePanel = page.getByRole("button", { name: "Toggle right panel" });
+  await userEvent.click(togglePanel);
+  await expect.poll(place).toBe("down");
+  await userEvent.click(togglePanel);
+  await expect.poll(place).toBe("right");
+});
+
+it("sends from the second chat to its own thread", async () => {
+  await using _app = await openApp();
+  await rowMenu("beta", "Split down");
+  const editor = secondChat().getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.keyboard("from the second chat{Enter}");
+  await expect.element(secondChat().getByText("from the second chat").first()).toBeVisible();
+  await expect.element(editor).toHaveTextContent("");
+  expect(mainComposer()!.textContent).toBe("");
+});
+
+it("keeps unsent text with its own chat when chats trade places or are replaced", async () => {
+  await using _app = await openApp();
+  const second = secondChat().getByTestId("composer-editor");
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("for alpha");
+  await rowMenu("beta", "Split right");
+  await userEvent.click(second);
+  await userEvent.keyboard("for beta");
+  await expect.element(second).toHaveTextContent("for beta");
+
+  await userEvent.click(secondChat().getByRole("button", { name: "Swap the two chats" }));
+  await expect.poll(secondTitle).toBe("Thread alpha");
+  await expect.element(second).toHaveTextContent("for alpha");
+  await expect.poll(() => mainComposer()?.textContent).toBe("for beta");
+
+  // Another chat in its place starts empty, and the text waits for its chat to come back.
+  await rowMenu("gamma", "Split right");
+  await expect.poll(secondTitle).toBe("Thread gamma");
+  await expect.element(second).toHaveTextContent("");
+  await userEvent.click(second);
+  await userEvent.keyboard("for gamma");
+  await rowMenu("alpha", "Split right");
+  await expect.poll(secondTitle).toBe("Thread alpha");
+  await expect.element(second).toHaveTextContent("for alpha");
+
+  await userEvent.click(second);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(second).toHaveTextContent("");
+  await expect.element(secondChat().getByText("for alpha", { exact: true }).first()).toBeVisible();
+  expect(mainComposer()?.textContent).toBe("for beta");
+  await userEvent.click(secondChat().getByRole("button", { name: "Swap the two chats" }));
+  await expect.poll(secondTitle).toBe("Thread beta");
+  await expect.element(secondChat().getByText("for alpha")).not.toBeInTheDocument();
+});
+
+it("ends the split when either chat's tab closes", async () => {
+  await using app = await openApp();
+  await rowMenu("beta", "Split right");
+  await expect.poll(secondTitle).toBe("Thread beta");
+  await userEvent.click(nav().getByRole("button", { name: "Close Thread beta" }));
+  await expect.poll(secondTitle).toBeNull();
+  expect(activeTab()).toBe("Thread alpha");
+
+  // Closing the first leaves the second alone with the whole workspace.
+  await rowMenu("beta", "Split right");
+  await userEvent.click(nav().getByRole("button", { name: "Close Thread alpha" }));
+  await expect.poll(activeTab).toBe("Thread beta");
+  await expect.poll(tabNames).toEqual(["Thread beta"]);
+  expect(secondTitle()).toBeNull();
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/beta`);
+});
+
+it("opens an existing chat from the sidebar menu and from the search", async () => {
+  await using app = await openApp();
+  await rowMenu("beta", "Open in new tab");
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta"]);
+  expect(activeTab()).toBe("Thread alpha");
+
+  await userEvent.click(nav().getByRole("button", { name: "New tab" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Open chat…" }));
+  await userEvent.keyboard("gam");
+  await userEvent.click(page.getByRole("option", { name: /Thread gamma/ }));
+  await expect.poll(activeTab).toBe("Thread gamma");
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/gamma`);
+
+  // Splitting the chat on screen asks for the other one.
+  await userEvent.click(tab("Thread gamma"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Split right" }));
+  await expect.element(page.getByRole("option", { name: /Thread gamma/ })).not.toBeInTheDocument();
+  await userEvent.click(page.getByRole("option", { name: /Thread alpha/ }));
+  await expect.poll(secondTitle).toBe("Thread alpha");
 });
 
 it("has no tabs on a phone-sized window", async () => {

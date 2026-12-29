@@ -41,13 +41,42 @@ interface PanelView {
   };
 }
 
+export type SplitDirection = "right" | "down";
+
+/** A second chat beside the one the route shows. */
+export interface WorkspaceSplit {
+  readonly threadKey: string;
+  readonly direction: SplitDirection;
+  /** The second chat's share of the workspace, in percent. */
+  readonly size: number;
+}
+
+export const MIN_SPLIT_SIZE = 25;
+export const clampSplitSize = (size: number) =>
+  Math.min(100 - MIN_SPLIT_SIZE, Math.max(MIN_SPLIT_SIZE, size));
+
 interface WorkspaceTabsState {
   /** In strip order. */
   readonly tabs: readonly WorkspaceTab[];
   /** Tab ids, the latest shown last. */
   readonly recentIds: readonly string[];
   readonly panelView: PanelView | null;
+  readonly split: WorkspaceSplit | null;
+  /** The chat the route shows. */
+  readonly main: { readonly threadKey: string; readonly draft: boolean } | null;
+  /** What the chat picker is open for. */
+  readonly picking: "tab" | SplitDirection | null;
   readonly showChat: (chat: { threadKey: string; draft: boolean; title: string }) => void;
+  /** Adds a tab without leaving the chat on screen. */
+  readonly addChatTab: (chat: { threadKey: string; title: string }) => void;
+  readonly openSplit: (
+    chat: { threadKey: string; title: string },
+    direction: SplitDirection,
+  ) => void;
+  readonly changeSplit: (change: Partial<Pick<WorkspaceSplit, "direction" | "size">>) => void;
+  readonly closeSplit: () => void;
+  /** One chat is never on screen twice: the second chat becoming the main one trades places. */
+  readonly showMain: (main: { threadKey: string; draft: boolean }) => void;
   readonly closeTabs: (ids: readonly string[]) => void;
 }
 
@@ -58,8 +87,9 @@ export const panelTabId = (threadKey: string, surfaceId: string) =>
 const touched = (recentIds: readonly string[], id: string) =>
   recentIds.at(-1) === id ? recentIds : [...recentIds.filter((entry) => entry !== id), id];
 
+/** `split` keeps its tab: it is on screen, however long ago it was opened. */
 export function withChatTab(
-  state: Pick<WorkspaceTabsState, "tabs" | "recentIds">,
+  state: Pick<WorkspaceTabsState, "tabs" | "recentIds" | "split">,
   chat: { threadKey: string; draft: boolean; title: string },
 ): Pick<WorkspaceTabsState, "tabs" | "recentIds"> {
   const id = chatTabId(chat.threadKey);
@@ -77,10 +107,46 @@ export function withChatTab(
   const tabs = [...state.tabs, { id, kind: "chat" as const, ...chat }];
   const chats = tabs.filter((tab) => tab.kind === "chat");
   if (chats.length <= MAX_CHAT_TABS) return { tabs, recentIds };
-  const oldest = chats.toSorted((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id))[0]!;
+  const oldest = chats
+    .filter((tab) => tab.threadKey !== state.split?.threadKey)
+    .toSorted((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id))[0]!;
   return {
     tabs: tabs.filter((tab) => tab !== oldest),
     recentIds: recentIds.filter((entry) => entry !== oldest.id),
+  };
+}
+
+/** The tab counts as used just before the one on screen, so it is not the first to be dropped. */
+function withBackgroundChatTab(
+  state: Pick<WorkspaceTabsState, "tabs" | "recentIds" | "split">,
+  { threadKey, title }: { threadKey: string; title: string },
+) {
+  const shownId = state.recentIds.at(-1);
+  const next = withChatTab(state, { threadKey, title, draft: false });
+  return shownId === undefined
+    ? next
+    : { tabs: next.tabs, recentIds: touched(next.recentIds, shownId) };
+}
+
+export function withMain(
+  { main, split }: Pick<WorkspaceTabsState, "main" | "split">,
+  next: { threadKey: string; draft: boolean },
+): Pick<WorkspaceTabsState, "main" | "split"> {
+  if (split?.threadKey !== next.threadKey) return { main: next, split };
+  // The second chat cannot be an unsent one, so a draft that loses its place ends the split.
+  const trades = main !== null && !main.draft && main.threadKey !== next.threadKey;
+  return { main: next, split: trades ? { ...split, threadKey: main.threadKey } : null };
+}
+
+function restoredSplit(value: unknown): WorkspaceSplit | null {
+  const split = value as Partial<WorkspaceSplit> | null;
+  if (typeof split?.threadKey !== "string" || parseScopedThreadKey(split.threadKey) === null) {
+    return null;
+  }
+  return {
+    threadKey: split.threadKey,
+    direction: split.direction === "down" ? "down" : "right",
+    size: typeof split.size === "number" ? clampSplitSize(split.size) : 50,
   };
 }
 
@@ -124,7 +190,24 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
       tabs: [],
       recentIds: [],
       panelView: null,
+      split: null,
+      main: null,
+      picking: null,
       showChat: (chat) => set((state) => withChatTab(state, chat)),
+      addChatTab: (chat) => set((state) => withBackgroundChatTab(state, chat)),
+      openSplit: (chat, direction) =>
+        set((state) => ({
+          ...withBackgroundChatTab(state, chat),
+          split: { threadKey: chat.threadKey, direction, size: state.split?.size ?? 50 },
+        })),
+      changeSplit: (change) =>
+        set(({ split }) =>
+          split === null
+            ? {}
+            : { split: { ...split, ...change, size: clampSplitSize(change.size ?? split.size) } },
+        ),
+      closeSplit: () => set({ split: null }),
+      showMain: (main) => set((state) => withMain(state, main)),
       closeTabs: (ids) =>
         set((state) => ({
           tabs: state.tabs.filter((tab) => !ids.includes(tab.id)),
@@ -136,7 +219,12 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
       storage: createJSONStorage(() =>
         resolveStorage(typeof window === "undefined" ? createMemoryStorage() : window.localStorage),
       ),
-      partialize: ({ tabs, recentIds, panelView }) => ({ tabs, recentIds, panelView }),
+      partialize: ({ tabs, recentIds, panelView, split }) => ({
+        tabs,
+        recentIds,
+        panelView,
+        split,
+      }),
       merge: (stored, current) => {
         const saved = stored as Partial<Record<keyof WorkspaceTabsState, unknown>> | undefined;
         const tabs = Array.isArray(saved?.tabs) ? saved.tabs.flatMap(restoredTab) : [];
@@ -147,6 +235,7 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
             ? saved.recentIds.filter((id): id is string => typeof id === "string")
             : [],
           panelView: restoredPanelView(saved?.panelView),
+          split: restoredSplit(saved?.split),
         };
       },
     },

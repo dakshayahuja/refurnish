@@ -99,6 +99,14 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
       },
     },
   ],
+  "split-right": [
+    { tag: "rect", attrs: { x: "3", y: "3", width: "18", height: "18", rx: "2" } },
+    { tag: "path", attrs: { d: "M12 3v18" } },
+  ],
+  "split-down": [
+    { tag: "rect", attrs: { x: "3", y: "3", width: "18", height: "18", rx: "2" } },
+    { tag: "path", attrs: { d: "M3 12h18" } },
+  ],
   "message-square-plus": [
     {
       tag: "path",

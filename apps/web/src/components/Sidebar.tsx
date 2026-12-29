@@ -324,6 +324,7 @@ import {
 import { useComposerHandleContext } from "../composerHandleContext";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { runWorkspaceItem, showWithWorkspaceItems } from "../lib/workspaceTabMenu";
 import { leavePanelTab } from "../workspaceTabsStore";
 import {
   activeSearchResultIndex,
@@ -1634,6 +1635,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : { environmentLabels: searchEnvironmentLabels }),
   });
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
+  const chatOnScreen = routeThreadKey ?? routeDraftIdForRows;
   const draftTerminalLabels = useDraftTerminalLabels();
 
   const openProjectSettings = useStableCallback(
@@ -3990,7 +3992,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
-          api.contextMenu.show(
+          showWithWorkspaceItems(api, isMobile ? undefined : chatOnScreen, messages)(
             buildSidebarThreadMenuItems(
               {
                 canOperate,
@@ -4046,6 +4048,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (runWorkspaceItem(clicked.value, threadRef, thread.title, chatOnScreen)) return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
