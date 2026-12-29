@@ -877,10 +877,10 @@ function useSidebarThreads(input: {
     ...visiblePinned,
     ...(groupsExpanded ? groupThreads : visibleGroupRoute),
     ...visibleNeeds,
+    ...visibleWorkingThreads,
     ...(projectFolders === null
       ? visibleActiveThreads
       : projectFolders.flatMap((folder) => folder.threads)),
-    ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
@@ -1993,10 +1993,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? visibleDraftIds : EMPTY_DRAFT_IDS;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
-  // Drafts list below Idle and above Working, so jumps and traversal reach them there.
+  // Drafts list below Idle and above Snoozed, so jumps and traversal reach them there.
   const belowDrafts = orderedThreadKeys.findIndex((key) => {
     const section = sectionByThreadKey.get(key);
-    return section === "working" || section === "snoozed" || section === "settled";
+    return section === "snoozed" || section === "settled";
   });
   const draftsAt = belowDrafts < 0 ? orderedThreadKeys.length : belowDrafts;
   const orderedRowKeys = [
@@ -3049,6 +3049,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "needs-header" });
       items.push(...rowsOf(visibleNeeds, "active"));
     }
+    if (workingThreads.length > 0) {
+      items.push({ kind: "marker", marker: "working-header" });
+      items.push(...rowsOf(visibleWorkingThreads, "working"));
+    }
     // The rest list under Idle, the way the other sections do. Project folders are their own
     // headings, so they take no Idle heading.
     if (projectFolders === null && activeThreads.length > 0) {
@@ -3057,10 +3061,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...rowsOf(visibleActiveThreads, "active"));
     if (draftIds.length > 0) items.push({ kind: "marker", marker: "drafts" });
-    if (workingThreads.length > 0) {
-      items.push({ kind: "marker", marker: "working-header" });
-      items.push(...rowsOf(visibleWorkingThreads, "working"));
-    }
     if (snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
     }
