@@ -7,6 +7,44 @@ A different interface for the [T3 Code](https://t3.codes) desktop app. Your thre
 
 refurnish is unofficial: it is based on T3 Code's source code, but it is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
 
+## What this fork adds
+
+This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/refurnish). The branch `dakshay` is her latest version with the changes below on top, and `main` is a copy of hers. Everything after this section is her README.
+
+**Tabs**
+
+- Chats, terminals and side panel views open as tabs. Use the **+** button, or **Open in new tab** in a chat's menu.
+- Drag tabs to reorder them. Drag a chat from the sidebar onto the tabs to open it there.
+- **Pin tab** in a tab's menu keeps it first.
+- Ctrl+1 to Ctrl+9 go to a tab by its place. Hold Ctrl to see the numbers.
+- Cmd+W closes the side panel tab, then the chat's tab. Cmd+Shift+T brings it back.
+
+**Two chats in one window**
+
+- **Split right** and **Split down** in the same menus show two chats together. You can also drop a tab on the right or bottom edge.
+- Each chat has its own side panel, terminal and thread details.
+
+**Usage limits**
+
+- The sidebar shows limits under Settled, in place of the limit warning. With several accounts, the row names the one with the most left. Hover over it to see what is left and when it resets for every account.
+- Thread details show Session and Weekly as filled tiles under the provider icon and account name. Click the name to fold them.
+- The Usage page has a card for each provider with both windows, and fits the limits, the spend and the chart on one screen.
+
+**Sidebar**
+
+- Working is listed above Idle.
+
+The install steps below install Maria's version, without these changes. To build this one, use the Node version in `package.json` and run this in a clone:
+
+```sh
+pnpm install --frozen-lockfile
+cd apps/web && pnpm exec vp build
+```
+
+Then choose **View > Use Custom Frontend…** in T3 Code and pick `apps/web/dist`. The warning under [Install](#install) applies to this version too.
+
+## About refurnish
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.webp">
   <img src="docs/app-light.webp" alt="A thread in refurnish. The sidebar groups threads into Needs you and Working, and a card beside the chat shows the branch, the changes and how much of each limit is left.">
