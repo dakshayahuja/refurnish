@@ -155,6 +155,41 @@ export function meterRows(
   });
 }
 
+/** An account of a pool, read by the window that stops it first. */
+export interface AccountReading {
+  readonly segment: MeterSegment;
+  readonly window: LimitPoolWindow;
+  readonly reading: LimitReading;
+}
+
+/**
+ * Of a provider's accounts, the one with the most room before any of its limits stops it. Null for
+ * a single account, whose limits the row itself reads.
+ */
+export function roomiestAccount(
+  { pool, windows }: MeterRow,
+  now: number,
+  showUsed: boolean,
+): AccountReading | null {
+  if (pool.accounts.length < 2) return null;
+  const general = windows.filter((window) => !isScoped(window));
+  const limits = (general.length > 0 ? general : windows).flatMap((window) =>
+    meterSegments(window, showUsed).map((segment) => ({ window, segment })),
+  );
+  let best: AccountReading | null = null;
+  for (const account of pool.accounts) {
+    let tightest: (typeof limits)[number] | null = null;
+    for (const limit of limits) {
+      if (limit.segment.key !== account.key) continue;
+      if (tightest === null || limit.segment.left <= tightest.segment.left) tightest = limit;
+    }
+    if (tightest === null || tightest.segment.window === null) continue;
+    if (best !== null && tightest.segment.left <= best.segment.left) continue;
+    best = { ...tightest, reading: limitReading(tightest.segment.window, now, showUsed) };
+  }
+  return best;
+}
+
 /** The hours a session window runs, such as 5; the other kinds are named by their length. */
 export function sessionHours(window: LimitPoolWindow): number | null {
   const hours = (window.members[0]?.window.windowDurationMins ?? 0) / 60;

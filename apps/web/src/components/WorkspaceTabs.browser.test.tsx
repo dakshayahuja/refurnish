@@ -659,18 +659,21 @@ it("shows the limits under the thread list instead of a warning", async () => {
   expect(document.querySelector("[data-sidebar-notices]")).toBeNull();
 });
 
-it("lists each account's own limits when pointing at a provider", async () => {
+it("names the account with the most left, and lists every account when pointed at", async () => {
   await using _app = await openApp({
     providers: [
       codexAccount(CODEX_PROVIDER.instanceId, "Personal", [40, 26]),
       codexAccount("codex_work", "Work", [0, 13], null),
+      // A fresh session does not help an account whose week is used up.
+      codexAccount("codex_spent", "Spent", [0, 100]),
     ],
   });
-  await userEvent.hover(page.getByRole("link", { name: /^Codex / }));
-  // The average of the two accounts, 80%, is no one's limit.
+  const row = page.getByRole("link", { name: /^Codex Work Weekly: 87% left/ });
+  await expect.element(row).toHaveTextContent("Work87%");
+  await userEvent.hover(row);
   await expect
     .poll(() => document.querySelector('[data-slot="tooltip-popup"]')?.textContent)
     .toMatch(
-      /^CodexLeftResets inPersonalSession · 5h60%.+Weekly74%.+WorkSession · 5h100%–Weekly87%–$/,
+      /^CodexLeftResets inPersonalSession · 5h60%.+Weekly74%.+SpentSession · 5h0%.+Weekly0%.+WorkSession · 5h100%–Weekly87%–$/,
     );
 });

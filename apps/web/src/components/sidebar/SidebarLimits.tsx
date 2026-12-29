@@ -23,6 +23,7 @@ import {
   meterRows,
   type MeterSegment,
   meterSegments,
+  roomiestAccount,
   sessionHours,
 } from "../usage/meterReadings";
 
@@ -46,7 +47,8 @@ const fillTone = (tone: UsageTone) =>
       : "bg-sidebar-foreground/45";
 
 /**
- * What is left of each provider's limit, under the thread list. It reads the snapshots the
+ * What is left of each provider's limit, under the thread list. With several accounts it names the
+ * one with the most left, the one to use next: their average is no one's limit. It reads the snapshots the
  * servers push and sends no requests, like the Usage page's meters, whose rows it shares.
  */
 export const SidebarLimits = memo(function SidebarLimits() {
@@ -61,11 +63,22 @@ export const SidebarLimits = memo(function SidebarLimits() {
     collectLimitPools(collectLimitAccounts(presentations), now),
     now,
     showUsed,
-  );
+  ).map((row) => {
+    const provider = providerClients.get(row.pool.driver)?.label ?? String(row.pool.driver);
+    const roomiest = roomiestAccount(row, now, showUsed);
+    const account = roomiest?.segment.tag ?? null;
+    return {
+      row,
+      provider,
+      account,
+      name: account === null ? provider : `${provider} ${account}`,
+      window: roomiest?.window ?? row.binding,
+      reading: roomiest?.reading ?? row.reading,
+      segments: roomiest ? [roomiest.segment] : row.segments,
+    };
+  });
   if (rows.length === 0) return null;
 
-  const labelOf = (row: MeterRow) =>
-    providerClients.get(row.pool.driver)?.label ?? String(row.pool.driver);
   const timeUntil = (reading: LimitReading) => {
     const resetsAt = limitResetsAt(reading);
     const left = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt) - now;
@@ -96,16 +109,15 @@ export const SidebarLimits = memo(function SidebarLimits() {
                 textTone(lowest.reading.tone),
               )}
             >
-              {`${labelOf(lowest)} ${lowest.reading.displayed}%`}
+              {`${lowest.name} ${lowest.reading.displayed}%`}
             </span>
           ) : null}
         </CollapsibleSectionHeader>
       </div>
       {expanded ? (
         <ul className="flex flex-col gap-px">
-          {rows.map((row) => {
-            const label = labelOf(row);
-            const reset = timeUntil(row.reading);
+          {rows.map(({ row, provider, account, name, window, reading, segments }) => {
+            const reset = timeUntil(reading);
             return (
               <li key={row.key} className="list-none">
                 <Tooltip>
@@ -118,7 +130,7 @@ export const SidebarLimits = memo(function SidebarLimits() {
                           if (isMobile) setOpenMobile(false);
                         }}
                         aria-label={[
-                          `${label} ${row.binding.label}: ${valueOf(row.reading.displayed)}`,
+                          `${name} ${window.label}: ${valueOf(reading.displayed)}`,
                           ...(reset ? [gt`Resets in ${{ duration: reset }}`] : []),
                           gt`Open usage`,
                         ].join(". ")}
@@ -128,27 +140,25 @@ export const SidebarLimits = memo(function SidebarLimits() {
                   >
                     <ProviderInstanceIcon
                       driverKind={row.pool.driver}
-                      displayName={label}
+                      displayName={provider}
                       indicatorBackground="var(--sidebar)"
                       className="size-4 shrink-0"
                       iconClassName="size-3.5"
                     />
-                    <span className="w-16 shrink-0 truncate">{label}</span>
-                    <LimitBar segments={row.segments} className="flex-1" />
+                    {/* The icon already says which provider it is. */}
+                    <span className="w-16 shrink-0 truncate">{account ?? provider}</span>
+                    <LimitBar segments={segments} className="flex-1" />
                     <span
-                      className={cn(
-                        "w-8 shrink-0 text-end tabular-nums",
-                        textTone(row.reading.tone),
-                      )}
+                      className={cn("w-8 shrink-0 text-end tabular-nums", textTone(reading.tone))}
                     >
-                      {row.reading.displayed}%
+                      {reading.displayed}%
                     </span>
                     <span className="w-12 shrink-0 truncate text-end text-inbox-detail tabular-nums text-muted-foreground">
                       {reset}
                     </span>
                   </TooltipTrigger>
                   <TooltipPopup side="right" align="end" sideOffset={10}>
-                    <LimitCard row={row} label={label} now={now} showUsed={showUsed} />
+                    <LimitCard row={row} label={provider} now={now} showUsed={showUsed} />
                   </TooltipPopup>
                 </Tooltip>
               </li>
