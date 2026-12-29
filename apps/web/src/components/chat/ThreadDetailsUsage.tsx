@@ -45,6 +45,7 @@ import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { contextWindowSegments, formatContextWindowCompactionMessage } from "./compaction.logic";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
@@ -155,8 +156,6 @@ export function ThreadDetailsUsage({
     ]);
   }
   const collapsed = collapsedGroups(saved);
-  // The composer already names the provider; repeat it only to tell providers apart.
-  const oneProvider = new Set(groups.map(({ group }) => group[0].driver)).size === 1;
   if (!resolved && quotas.length === 0) return null;
 
   return (
@@ -196,12 +195,14 @@ export function ThreadDetailsUsage({
             (driver ? (providerClients.get(driver)?.label ?? driver) : gt`Usage limits`);
           const count = pool?.columns.length ?? 1;
           const [weekly] = weeklyLimits;
-          const open = !(collapsed[key] ?? Boolean(weekly));
           const singleSource =
             groups.length === 1 &&
             !accountLabel &&
             count === 1 &&
             (!pool || driver === provider?.driver);
+          // Two tiles fit in a row, so they start open.
+          const startsClosed = Boolean(weekly) && !(singleSource && limits.length <= 2);
+          const open = !(collapsed[key] ?? startsClosed);
           const limitRows = (
             <div
               key={key}
@@ -224,8 +225,6 @@ export function ThreadDetailsUsage({
               })}
             </div>
           );
-          // A short list takes no more room than a disclosure and its first reading.
-          if (singleSource && limits.length <= 2) return limitRows;
           const summary = weekly ? [weekly] : limits.length > 3 ? limits.slice(0, 2) : limits;
           const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
           return (
@@ -241,16 +240,18 @@ export function ThreadDetailsUsage({
                 render={<ThreadDetailsControl data-meter-row="" />}
                 className="group/limits"
               >
-                <LimitKindIcon weekly={Boolean(weekly)} />
+                {driver ? (
+                  <ProviderInstanceIcon
+                    driverKind={driver}
+                    displayName={label}
+                    iconClassName="size-4"
+                  />
+                ) : (
+                  <LimitKindIcon weekly={Boolean(weekly)} />
+                )}
                 <span className="flex min-w-0 items-baseline gap-1.5">
-                  <span className="truncate">
-                    {oneProvider
-                      ? weekly && !open
-                        ? weekly.reading.window.label
-                        : gt`Usage limits`
-                      : label}
-                  </span>
-                  {weekly && !oneProvider && !open ? (
+                  <span className="truncate">{label}</span>
+                  {weekly && !open ? (
                     <span className="truncate font-normal text-muted-foreground">
                       {weekly.reading.window.label}
                     </span>

@@ -668,6 +668,10 @@ it("names the account with the most left, and lists every account when pointed a
       codexAccount("codex_spent", "Spent", [0, 100]),
     ],
   });
+  // The chat's own limits say whose they are, too.
+  await expect
+    .element(page.getByRole("button", { name: "Personal", expanded: true }))
+    .toBeVisible();
   const row = page.getByRole("link", { name: /^Codex Work Weekly: 87% left/ });
   await expect.element(row).toHaveTextContent("Work87%");
   await userEvent.hover(row);
