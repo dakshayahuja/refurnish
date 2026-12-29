@@ -855,9 +855,12 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarContent({
   className,
   fixedHeader,
+  stickyBottom,
   ...props
 }: React.ComponentProps<"div"> & {
   fixedHeader?: React.ReactNode;
+  /** Height of the rows stuck to the bottom edge. They must not fade, or cover a row scrolled to. */
+  stickyBottom?: string | undefined;
 }) {
   return (
     <>
@@ -869,14 +872,23 @@ function SidebarContent({
         // Rows provide keyboard access; exclude the viewport from tab order to flatten VoiceOver's WebKit
         // interaction boundary.
         viewportTabIndex={-1}
-        render={<TooltipScrollDismissArea />}
-        className="h-auto min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:[--fade-size:0.75rem]"
+        className={cn(
+          "h-auto min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:[--fade-size:0.75rem]",
+          stickyBottom &&
+            "[&>[data-slot=scroll-area-viewport]]:mask-b-from-100% [&>[data-slot=scroll-area-viewport]]:scroll-pb-(--sidebar-sticky-bottom)",
+        )}
+        style={
+          stickyBottom
+            ? ({ "--sidebar-sticky-bottom": stickyBottom } as React.CSSProperties)
+            : undefined
+        }
       >
         {/* overflow-x-clip: touch hit areas (Button's 44px ::after) at the right edge must not give the list a sideways scroll. */}
         <div
           className={cn(
             "flex w-full min-w-0 flex-col overflow-x-clip [overflow-anchor:none] group-data-[collapsible=icon]:overflow-hidden [&>[data-sidebar=group]+[data-sidebar=group]]:pt-0",
             fixedHeader && "[&>[data-sidebar=group]:first-child]:pt-0",
+            stickyBottom && "[&>[data-sidebar=group]:last-child]:pb-0",
             className,
           )}
           data-sidebar="content"

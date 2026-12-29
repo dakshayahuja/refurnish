@@ -34,6 +34,7 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 **Sidebar**
 
 - Working is listed above Idle.
+- Snoozed and Settled stay at the bottom of the list while the chats above them scroll.
 - Section headings stand out: bold, with a line and more room above. Needs you is amber and Working is blue. A folded section is a quiet title without the line.
 
 The install steps below install Maria's version, without these changes. To build this one, use the Node version in `package.json` and run this in a clone:

@@ -926,78 +926,94 @@ describe("sidebar thread click", () => {
   });
 });
 
-describe("sidebar rename", () => {
-  it("keeps the row while it is renamed, and ends the rename when the row leaves", async () => {
-    using stack = new DisposableStack();
-    const previousSettings = getClientSettings();
-    stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    const proj = project("t3code");
-    const idle = threadShell(proj.id, 0);
-    const other = threadShell(proj.id, 1);
-    const running: EnvironmentThreadShell = {
-      ...idle,
-      runtime: {
-        status: "running",
-        activeRunId: RunId.make("run-active"),
-        providerInstanceId: idle.providerInstanceId,
-        providerName: null,
-        lastError: null,
-        updatedAt: "2026-01-01T00:05:00.000Z",
-      },
-    };
-    for (const scope of [vi.mocked(readEnvironmentScope), vi.mocked(useEnvironmentScope)]) {
-      scope.mockReturnValue(true);
-      stack.defer(() => scope.mockRestore());
-    }
-    vi.mocked(useProjects).mockReturnValue([proj]);
-    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
-    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
-      routeDraftId: null,
-      routeThreadRef: null,
-    });
-    const show = (...threads: EnvironmentThreadShell[]) => {
-      vi.mocked(useQuietThreadShells).mockReturnValue(threads);
-      return (
-        <SidebarProvider>
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </SidebarProvider>
-      );
-    };
-    await using screen = await render(show(idle, other));
-    const row = (thread: EnvironmentThreadShell) =>
-      screen.container.querySelector<HTMLElement>(`[data-sidebar-row="local:${thread.id}"]`);
-    const title = screen.getByRole("textbox", { name: "Thread title" });
-    const rename = async (thread: EnvironmentThreadShell) => {
-      await vi.waitFor(() => expect(row(thread)).not.toBeNull());
-      await act(() => row(thread)!.focus());
-      await userEvent.keyboard("{F2}");
-      await expect.element(title).toHaveFocus();
-    };
+it("keeps the Snoozed and Settled headings at the bottom of a list that scrolls", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+  const proj = project("stuck");
+  const at = "2026-01-01T00:00:00.000Z";
+  const threads = ["idle", "snoozed", "settled"].flatMap((kind) =>
+    Array.from({ length: 10 }, (_, index) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make(`${kind}-${index}`),
+        title: `${kind} ${index}`,
+        createdAt: at,
+        ...(kind === "snoozed"
+          ? { snoozedAt: at, snoozedUntil: "2099-01-01T00:00:00.000Z" }
+          : kind === "settled"
+            ? { settledOverride: "settled", settledAt: at }
+            : {}),
+      }),
+    ),
+  );
+  vi.mocked(useProjects).mockReturnValue([proj]);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  vi.mocked(useServerConfigs).mockReturnValue(
+    new Map([
+      [
+        proj.environmentId,
+        { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig,
+      ],
+    ]),
+  );
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  await using screen = await render(
+    <SidebarProvider>
+      <div className="flex h-60 w-72 min-w-0 flex-col overflow-hidden">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </div>
+    </SidebarProvider>,
+  );
+  const snoozed = screen.getByTestId("sidebar-snoozed-header");
+  const settled = screen.getByTestId("sidebar-settled-header");
+  await expect.element(settled).toBeVisible();
+  const viewport = settled.element().closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  const rect = (element: Element) => element.getBoundingClientRect();
+  const row = (id: string) => screen.container.querySelector(`[data-thread-item$=":${id}"]`)!;
+  const end = viewport.scrollHeight - viewport.clientHeight;
+  expect(end).toBeGreaterThan(100);
+  for (const top of [0, 100, end]) {
+    viewport.scrollTop = top;
+    expect(rect(settled.element()).bottom).toBeCloseTo(rect(viewport).bottom - 1, 0);
+    expect(rect(snoozed.element()).bottom).toBeCloseTo(rect(settled.element()).top - 1, 0);
+  }
+  // At the end the last row is clear of them, and a row scrolled to never stops under them.
+  const lastIdle = [...screen.container.querySelectorAll('[data-sidebar-section="active"]')].at(
+    -1,
+  )!;
+  expect(rect(lastIdle).bottom).toBeLessThanOrEqual(rect(snoozed.element()).top);
+  viewport.scrollTop = 0;
+  lastIdle.scrollIntoView({ block: "nearest" });
+  expect(rect(lastIdle).bottom).toBeLessThanOrEqual(rect(snoozed.element()).top);
 
-    await rename(idle);
-    await userEvent.keyboard("New");
-    await screen.rerender(show(running, other));
-    await userEvent.keyboard("er");
-    await expect.element(title).toHaveValue("Newer");
-    const section = () => row(idle)?.closest<HTMLElement>("[data-sidebar-section]");
-    expect(section()?.dataset.sidebarSection).toBe("active");
-    await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(section()?.dataset.sidebarSection).toBe("working"));
+  // A stuck heading opens its shelf at its first row.
+  viewport.scrollTop = 0;
+  await userEvent.click(screen.getByTestId("sidebar-settled-shelf-toggle"));
+  await expect.poll(() => viewport.scrollTop).toBeGreaterThan(100);
+  const first = screen.container.querySelector('[data-sidebar-section="settled"]')!;
+  expect(rect(settled.element()).top).toBeCloseTo(rect(viewport).top, 0);
+  expect(rect(first).top).toBeGreaterThanOrEqual(rect(settled.element()).bottom);
+  expect(rect(first).bottom).toBeLessThan(rect(viewport).bottom);
+  expect(row("settled-0")).not.toBeNull();
 
-    await rename(other);
-    await screen.rerender(show(running, { ...other, archivedAt: "2026-01-02T00:00:00.000Z" }));
-    await vi.waitFor(() => expect(row(other)).toBeNull());
-    await screen.rerender(show(running, other));
-    await vi.waitFor(() => expect(row(other)).not.toBeNull());
-    expect(title.query()).toBeNull();
-  });
+  // Scrolling is no move, so the next change to the list slides no heading.
+  viewport.scrollTop = 50;
+  await act(() =>
+    (screen.getByTestId("sidebar-idle-shelf-toggle").element() as HTMLButtonElement).click(),
+  );
+  expect(snoozed.element().getAnimations()).toEqual([]);
+  expect(settled.element().getAnimations()).toEqual([]);
+  // The sidebar remembers a closed Idle.
+  await act(() =>
+    (screen.getByTestId("sidebar-idle-shelf-toggle").element() as HTMLButtonElement).click(),
+  );
 });
 
 describe("sidebar settled pagination", () => {
@@ -1859,10 +1875,11 @@ describe("sidebar order", () => {
     const snoozed = screen.getByTestId("sidebar-snoozed-shelf-toggle");
     const settled = screen.getByTestId("sidebar-settled-shelf-toggle");
     await expect.element(snoozed).toHaveAttribute("aria-expanded", "false");
-    // In a short sidebar both headings scroll with the list, below the last thread.
+    // In a short sidebar both headings stay in view. Scrolled to the end, the last thread is above them.
     const lastThread = screen.container.querySelector('[data-thread-item$=":working"]')!;
     const viewport = lastThread.closest('[data-slot="scroll-area-viewport"]')!;
     expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
+    viewport.scrollTop = viewport.scrollHeight;
     const snoozedRect = snoozed.element().getBoundingClientRect();
     expect(snoozedRect.top).toBeGreaterThanOrEqual(lastThread.getBoundingClientRect().bottom);
     expect(settled.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(

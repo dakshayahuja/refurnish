@@ -2967,13 +2967,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (shelf === "snoozed" && !snoozedShelfExpanded) toggleSnoozedShelf();
     if (shelf === "settled" && !settledShelfExpanded) toggleSettledShelf();
     requestAnimationFrame(() => {
-      const header = threadListRef.current?.querySelector<HTMLElement>(
-        '[data-sidebar-row="shelf:' + shelf + '"]',
-      );
-      header?.scrollIntoView({ block: "start" });
+      const list = threadListRef.current;
+      const header = list?.querySelector<HTMLElement>('[data-sidebar-row="shelf:' + shelf + '"]');
+      const heading = header?.closest("li");
+      const viewport = list?.closest('[data-slot="scroll-area-viewport"]');
+      // The heading may be stuck to the bottom edge, so its first row says where the shelf starts.
+      const firstRow = heading?.nextElementSibling;
+      if (list && viewport && heading && firstRow instanceof HTMLElement) {
+        viewport.scrollTop +=
+          list.getBoundingClientRect().top -
+          viewport.getBoundingClientRect().top +
+          firstRow.offsetTop -
+          (heading.offsetHeight + 1);
+      }
       header?.focus({ preventScroll: true });
     });
   };
+  // Snoozed and Settled stay at the bottom edge. A drag measures every row where the list puts it,
+  // so they return to their places until the drop.
+  const showsSettled = settledCount > 0;
+  const stuckShelves = isSearchingThreads
+    ? 0
+    : Number(snoozedThreads.length > 0) + Number(showsSettled);
+  const shelvesStick = dragState === null;
   const needsKeys = new Set(visibleNeeds.map(threadShellKey));
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     type GroupOutline = Parameters<typeof SidebarThreadGroup>[0]["outline"];
@@ -4383,6 +4399,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"
+        stickyBottom={
+          stuckShelves === 0
+            ? undefined
+            : stuckShelves === 1
+              ? "calc(2rem + 1px)"
+              : "calc(4rem + 2px)"
+        }
         fixedHeader={
           <div
             className="relative z-[1] w-full"
@@ -5125,12 +5148,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "snoozed-header":
-                          // Only spare space pushes history down. In a full list it scrolls after Working.
+                          // Spare space pushes history down. In a full list it sticks to the bottom.
                           items.push(
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
                               className="mt-auto"
+                              stickyBottom={
+                                shelvesStick
+                                  ? showsSettled
+                                    ? "calc(2rem + 2px)"
+                                    : "0px"
+                                  : undefined
+                              }
                               label={gt({ context: "sidebar section" })`Snoozed`}
                               count={snoozedThreads.length}
                               toggle={{
@@ -5154,6 +5184,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="settled-shelf-header"
                               marker="settled-header"
                               className={cn(snoozedThreads.length === 0 && "mt-auto")}
+                              stickyBottom={shelvesStick ? "1px" : undefined}
                               label={gt({ context: "sidebar section" })`Settled`}
                               count={settledCount}
                               dragging={from !== null && projectFolders === null}

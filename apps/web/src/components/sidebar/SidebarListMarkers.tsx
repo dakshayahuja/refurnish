@@ -14,8 +14,10 @@ function SortableSidebarMarker(props: {
   marker: SidebarListMarker;
   className?: string;
   children?: ReactNode;
+  stickyBottom?: string | undefined;
   revealOverflow?: boolean;
   "data-testid"?: string;
+  "data-sidebar-shelf-heading"?: string | undefined;
 }) {
   const { node, setNodeRef, transform, transition } = useSortable({
     id: sidebarMarkerId(props.marker),
@@ -35,11 +37,13 @@ function SortableSidebarMarker(props: {
       // Electron's fallback edit menu would offer a document-wide Select All here.
       onContextMenu={(event) => event.preventDefault()}
       data-testid={props["data-testid"]}
+      data-sidebar-shelf-heading={props["data-sidebar-shelf-heading"]}
       className={cn("list-none", props.className)}
       style={{
         transform: CSS.Translate.toString(transform),
         transition: props.marker.endsWith("-placeholder") ? "none" : transition,
         visibility: transform?.scaleY === 0 ? "hidden" : undefined,
+        bottom: props.stickyBottom,
       }}
     >
       {props.children}
@@ -160,6 +164,8 @@ export function SidebarSectionHeader(props: {
   /** Shown after the count. */
   mark?: ReactNode;
   className?: string;
+  /** Holds the heading this far above the bottom edge until the list scrolls to its rows. */
+  stickyBottom?: string | undefined;
   dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
@@ -170,7 +176,18 @@ export function SidebarSectionHeader(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5", heading.className, props.className)}
+      data-sidebar-shelf-heading={
+        props.marker === "snoozed-header" || props.marker === "settled-header" ? "" : undefined
+      }
+      stickyBottom={props.stickyBottom}
+      className={cn(
+        "relative mx-0.5",
+        heading.className,
+        // Opaque to the list's edges and over the gap below, so no row shows through.
+        props.stickyBottom !== undefined &&
+          "sticky z-20 mx-0 bg-sidebar surface-grain px-0.5 after:absolute after:inset-x-0 after:top-full after:h-px after:bg-sidebar",
+        props.className,
+      )}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}

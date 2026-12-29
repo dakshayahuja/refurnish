@@ -24,8 +24,9 @@ function progress(animation: Animation) {
     : (animation.effect?.getComputedTiming().progress ?? 0);
 }
 
-const rowId = (row: HTMLElement) =>
-  row.querySelector<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow;
+// A stuck heading's offset follows the scroll position, so it is no measure of where a row moved.
+const isListRow = (node: Element): node is HTMLElement =>
+  node instanceof HTMLElement && node.dataset.sidebarShelfHeading === undefined;
 
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
@@ -199,7 +200,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       trimReleasePadding();
       const next = new Map(
         Array.from(parent.children)
-          .filter((node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node))
+          .filter((node): node is HTMLElement => isListRow(node) && !exiting.has(node))
           .map((node) => [
             node,
             {
@@ -365,14 +366,8 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       released = {
         tops: new Map(
           Array.from(parent.children)
-            .filter(
-              (node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node),
-            )
-            // offsetTop units, as in update(): theme CSS can zoom the sidebar, which scales rects.
-            .map((node) => {
-              const { m42 } = new DOMMatrixReadOnly(getComputedStyle(node).transform);
-              return [node, node.offsetTop + m42 - offset];
-            }),
+            .filter((node): node is HTMLElement => isListRow(node) && !exiting.has(node))
+            .map((node) => [node, node.getBoundingClientRect().top - origin]),
         ),
         scrollTop: (scroller?.scrollTop ?? 0) - offset,
       };
