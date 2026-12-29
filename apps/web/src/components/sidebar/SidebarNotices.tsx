@@ -11,7 +11,6 @@ import {
 import { useProviderUpdateNotice } from "./SidebarProviderUpdatePill";
 import { useArchitectureNotice, useManualUpdateNotice } from "./SidebarUpdatePill";
 import { SidebarUpdateRunNotice } from "./SidebarUpdateRunNotice";
-import { useUsageLimitNotice } from "./SidebarUsageLimitWarning";
 import { useUpdateEverythingRun } from "./updateEverythingRun";
 
 const EXIT_MS = 200;
@@ -38,14 +37,12 @@ export const SidebarNotices = memo(function SidebarNotices() {
   };
   const providerNotice = useProviderUpdateNotice(runCoversProviders);
   const pressureNotice = useHostPressureNotice();
-  const usageNotice = useUsageLimitNotice();
   const manualNotice = useManualUpdateNotice();
   const architectureNotice = useArchitectureNotice();
   const notices = [
     runNotice,
     providerNotice,
     pressureNotice,
-    usageNotice,
     run ? null : manualNotice,
     architectureNotice,
   ].filter((notice) => notice !== null);

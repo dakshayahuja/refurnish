@@ -36,6 +36,7 @@ import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { publishSidebarHistoryShelves, type SidebarHistoryShelf } from "./sidebarHistoryShelves";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
+import { SidebarLimits } from "./SidebarLimits";
 import { SidebarNotices } from "./SidebarNotices";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
@@ -313,6 +314,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   return (
     <SidebarFooter className="relative">
       <SidebarNotices />
+      <SidebarLimits />
       <div className={cn(isElectron && "drag-region")}>
         <SidebarUtilityMenu />
       </div>
