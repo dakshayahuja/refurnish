@@ -10,5 +10,8 @@ export const BackgroundThreadContext = createContext(false);
 /** True only for a thread kept mounted out of sight under Settings or Usage. */
 export const HiddenThreadContext = createContext(false);
 
+/** Closes the workspace tab of the chat it is given to. Null where chats have no tabs. */
+export const CloseChatTabContext = createContext<(() => void) | null>(null);
+
 /** True for the second chat of a split, used or not: the route shows the other one. */
 export const SecondChatContext = createContext(false);

@@ -2,6 +2,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
+import { useClosedViewStore } from "./closedViewStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
 import {
   chatTabId,
@@ -9,6 +10,7 @@ import {
   leavePanelTab,
   MAX_CHAT_TABS,
   panelTabId,
+  takeClosedChat,
   useWorkspaceTabsStore,
 } from "./workspaceTabsStore";
 
@@ -35,7 +37,9 @@ describe("workspace tabs", () => {
       panelView: null,
       split: null,
       main: null,
+      closed: [],
     });
+    useClosedViewStore.setState({ entries: [] });
     useRightPanelStore.setState({ byThreadKey: {} });
   });
 
@@ -83,6 +87,49 @@ describe("workspace tabs", () => {
     expect(names()).toEqual(["d", "b", "c", "a"]);
     move("d", "closed meanwhile");
     expect(names()).toEqual(["d", "b", "c", "a"]);
+  });
+
+  it("brings closed chats back where they were, in turn with closed panel tabs", () => {
+    const idOf = (name: string) => chatTabId(scopedThreadKey(ref(name)));
+    const { closeChats } = useWorkspaceTabsStore.getState();
+    const take = () => {
+      const tab = takeClosedChat((closed) => closed.title !== "discarded");
+      return tab?.title ?? null;
+    };
+    for (const id of ["a", "b", "c", "d", "discarded"]) show(id);
+    closeChats([idOf("b"), idOf("c")]);
+    const view = useClosedViewStore
+      .getState()
+      .remember({ kind: "panel-tab", threadRef: ref("a"), surface: { id: "diff", kind: "diff" } });
+    closeChats([idOf("a"), idOf("discarded")]);
+    expect(names()).toEqual(["d"]);
+    expect(take()).toBe("a");
+    // The panel tab was closed before "a" and after "c".
+    expect(take()).toBeNull();
+    useClosedViewStore.getState().remove(view);
+    expect(take()).toBe("c");
+    show("b");
+    expect(take()).toBeNull();
+    expect(names()).toEqual(["a", "c", "d", "b"]);
+  });
+
+  it("keeps pinned tabs first, and out of the limit", () => {
+    const idOf = (name: string) => chatTabId(scopedThreadKey(ref(name)));
+    const { togglePinned, moveTab } = useWorkspaceTabsStore.getState();
+    for (const id of ["a", "b", "c"]) show(id);
+    togglePinned(idOf("c"));
+    togglePinned(idOf("b"));
+    expect(names()).toEqual(["c", "b", "a"]);
+    moveTab(idOf("a"), idOf("c"));
+    expect(names()).toEqual(["c", "b", "a"]);
+    moveTab(idOf("b"), idOf("c"));
+    expect(names()).toEqual(["b", "c", "a"]);
+    for (let index = 0; index < MAX_CHAT_TABS; index++) show(`chat-${index}`);
+    expect(names().slice(0, 3)).toEqual(["b", "c", "chat-0"]);
+    togglePinned(idOf("b"));
+    togglePinned(idOf("c"));
+    show("last");
+    expect(names()).toHaveLength(MAX_CHAT_TABS);
   });
 
   it("puts a closed panel back closed, and at its normal size", () => {

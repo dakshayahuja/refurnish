@@ -11,6 +11,7 @@ import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
+import { useClosedViewStore } from "~/closedViewStore";
 import { useWorkspaceTabsStore } from "~/workspaceTabsStore";
 import {
   CODEX_PROVIDER,
@@ -47,7 +48,15 @@ const clickRow = (id: string) =>
 async function openApp({
   path = `/${ENVIRONMENT_ID}/alpha`,
   width = 1280,
-  saved = { tabs: [], recentIds: [], panelView: null, split: null, main: null, picking: null },
+  saved = {
+    tabs: [],
+    recentIds: [],
+    panelView: null,
+    split: null,
+    main: null,
+    picking: null,
+    closed: [],
+  },
   panels = {},
   threads = ["alpha", "beta", "gamma"].map((name) => threadWithHistory(name, 1)),
 }: {
@@ -59,6 +68,7 @@ async function openApp({
 } = {}) {
   useWorkspaceTabsStore.setState(saved);
   useRightPanelStore.setState({ byThreadKey: panels });
+  useClosedViewStore.setState({ entries: [] });
   useComposerDraftStore.setState(useComposerDraftStore.getInitialState());
   await page.viewport(width, 800);
   const environment = installFakeEnvironment(threads, {
@@ -274,6 +284,104 @@ it("puts a second chat beside the first, trades their places, and closes", async
   await userEvent.click(nav().getByRole("button", { name: "Close split" }));
   await expect.poll(secondTitle).toBeNull();
   await expect.poll(activeTab).toBe("Thread gamma");
+});
+
+/** Drags a tab over a point of the workspace, as shares of its size, and lets go there. */
+async function dragTabTo(name: string, x: number, y: number) {
+  const from = tab(name).element().getBoundingClientRect();
+  const fire = (target: Element, type: string, clientX: number, clientY: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, isPrimary: true, buttons: 1, clientX, clientY }),
+    );
+  fire(tab(name).element(), "pointerdown", from.x + 5, from.y + 5);
+  fire(document.body, "pointermove", from.x + 20, from.y + 5);
+  await expect.poll(() => document.querySelector("[data-split-drop]")).not.toBeNull();
+  const area = document.querySelector("[data-split-drop]")!;
+  const { left, top, width, height } = area.getBoundingClientRect();
+  fire(area, "pointermove", left + width * x, top + height * y);
+  const edge = () => area.getAttribute("data-split-drop");
+  await expect.poll(edge).toBe(x > y ? "right" : "down");
+  fire(area, "pointerup", left + width * x, top + height * y);
+  await expect.poll(() => document.querySelector("[data-split-drop]")).toBeNull();
+}
+const splitSide = () =>
+  document.querySelector<HTMLElement>("[data-workspace-split]")?.dataset.workspaceSplit;
+
+it("splits with a tab dropped on an edge, also the tab on screen", async () => {
+  await using _app = await openApp();
+  await clickRow("beta");
+  await clickRow("gamma");
+  await dragTabTo("Thread alpha", 0.9, 0.5);
+  await expect.poll(secondTitle).toBe("Thread alpha");
+  expect(splitSide()).toBe("right");
+  expect(activeTab()).toBe("Thread gamma");
+  // The drop does not also move the tab.
+  expect(tabNames()).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
+
+  // The chat on screen trades places with the second one.
+  await dragTabTo("Thread gamma", 0.5, 0.9);
+  await expect.poll(secondTitle).toBe("Thread gamma");
+  await expect.poll(activeTab).toBe("Thread alpha");
+  expect(splitSide()).toBe("down");
+
+  // Without a second chat, the one used before takes its place.
+  await userEvent.click(nav().getByRole("button", { name: "Close split" }));
+  await userEvent.click(tab("Thread beta"));
+  await expect.poll(activeTab).toBe("Thread beta");
+  await dragTabTo("Thread beta", 0.9, 0.5);
+  await expect.poll(secondTitle).toBe("Thread beta");
+  await expect.poll(activeTab).toBe("Thread alpha");
+});
+
+it("closes the chat last used with the keyboard and brings it back", async () => {
+  await using _app = await openApp();
+  await clickRow("beta");
+  await clickRow("gamma");
+  await userEvent.click(tab("Thread beta"));
+  await expect.poll(activeTab).toBe("Thread beta");
+  await userEvent.keyboard("{ControlOrMeta>}w{/ControlOrMeta}");
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread gamma"]);
+  await expect.poll(activeTab).toBe("Thread gamma");
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}t{/Shift}{/ControlOrMeta}");
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
+  await expect.poll(activeTab).toBe("Thread beta");
+
+  // An open side panel closes first.
+  await userEvent.keyboard("{ControlOrMeta>}d{/ControlOrMeta}");
+  await expect.poll(() => document.querySelector("[data-right-panel-tabbar]")).not.toBeNull();
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("{ControlOrMeta>}w{/ControlOrMeta}");
+  await expect.poll(() => document.querySelector("[data-right-panel-tabbar]")).toBeNull();
+  expect(tabNames()).toHaveLength(3);
+
+  // In a split, the second chat's tab closes while it has the keys.
+  await rowMenu("gamma", "Split right");
+  await expect.poll(secondTitle).toBe("Thread gamma");
+  await userEvent.click(secondChat().getByTestId("composer-editor"));
+  await userEvent.keyboard("{ControlOrMeta>}w{/ControlOrMeta}");
+  await expect.poll(secondTitle).toBeNull();
+  expect(tabNames()).toEqual(["Thread alpha", "Thread beta"]);
+  expect(activeTab()).toBe("Thread beta");
+});
+
+it("pins a tab first and keeps it when the others close", async () => {
+  await using _app = await openApp();
+  await clickRow("beta");
+  await clickRow("gamma");
+  await userEvent.click(tab("Thread beta"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Pin tab" }));
+  await expect.poll(tabNames).toEqual(["Thread beta", "Thread alpha", "Thread gamma"]);
+  await expect
+    .element(nav().getByRole("button", { name: "Close Thread beta" }))
+    .not.toBeInTheDocument();
+  await userEvent.click(tab("Thread gamma"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Close other chats" }));
+  await expect.poll(tabNames).toEqual(["Thread beta", "Thread gamma"]);
+  await userEvent.click(tab("Thread beta"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Unpin tab" }));
+  await expect
+    .element(nav().getByRole("button", { name: "Close Thread beta" }))
+    .toBeInTheDocument();
 });
 
 it("moves the second chat below while the side panel is open", async () => {

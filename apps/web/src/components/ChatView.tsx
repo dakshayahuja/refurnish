@@ -200,6 +200,7 @@ import {
 import {
   BackgroundThreadContext,
   HiddenThreadContext,
+  CloseChatTabContext,
   SecondChatContext,
 } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
@@ -2140,6 +2141,7 @@ export default function ChatView(props: ChatViewProps) {
   const backgroundThread = use(BackgroundThreadContext);
   const hiddenThread = use(HiddenThreadContext);
   const secondChat = use(SecondChatContext);
+  const closeChatTab = use(CloseChatTabContext);
   const ownerDocument = view.document;
   const scriptKeybindings =
     environmentById.get(environmentId)?.serverConfig?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS;
@@ -3634,8 +3636,13 @@ export default function ChatView(props: ChatViewProps) {
       ...rightPanelShortcuts,
       ...threadLifecycleShortcuts,
       "rightPanel.close": ({ event }) => {
-        if (!activeRightPanelSurface) return false;
-        if (!event.repeat) closeActiveRightPanelSurfaceStable();
+        const close = activeRightPanelSurface
+          ? closeActiveRightPanelSurfaceStable
+          : embedded
+            ? null
+            : closeChatTab;
+        if (!close) return false;
+        if (!event.repeat) close();
       },
       "thread.copyReference": ({ event }) => {
         if (!event.repeat) copyActiveThreadReference();

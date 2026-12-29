@@ -3,6 +3,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { useClosedViewStore } from "./closedViewStore";
 import { createMemoryStorage, resolveStorage } from "./lib/storage";
 import {
   selectThreadRightPanelState,
@@ -10,8 +11,9 @@ import {
   useRightPanelStore,
 } from "./rightPanelStore";
 
-/** Past this many chats, the one not used for longest gives up its tab. */
+/** Past this many chats that are not pinned, the one not used for longest gives up its tab. */
 export const MAX_CHAT_TABS = 12;
+const MAX_CLOSED_CHATS = 20;
 
 export type WorkspaceTab =
   | {
@@ -22,6 +24,8 @@ export type WorkspaceTab =
       readonly draft: boolean;
       /** Shown while the thread's own title is not loaded. */
       readonly title: string;
+      /** Pinned tabs come first and close only one at a time. */
+      readonly pinned?: boolean;
     }
   | {
       readonly id: string;
@@ -29,6 +33,16 @@ export type WorkspaceTab =
       readonly threadKey: string;
       readonly surfaceId: string;
     };
+
+type ChatTab = Extract<WorkspaceTab, { kind: "chat" }>;
+
+/** A chat tab the user closed, for "Reopen Closed Tab". */
+interface ClosedChat {
+  readonly tab: ChatTab;
+  readonly index: number;
+  /** The panel tab closed last by then: any newer one reopens before this chat. */
+  readonly after: string | null;
+}
 
 /** A thread's panel tab filling the workspace, and the panel to put back when it stops. */
 interface PanelView {
@@ -58,6 +72,8 @@ export const clampSplitSize = (size: number) =>
 interface WorkspaceTabsState {
   /** In strip order. */
   readonly tabs: readonly WorkspaceTab[];
+  /** The latest last. */
+  readonly closed: readonly ClosedChat[];
   /** Tab ids, the latest shown last. */
   readonly recentIds: readonly string[];
   readonly panelView: PanelView | null;
@@ -78,6 +94,9 @@ interface WorkspaceTabsState {
   /** One chat is never on screen twice: the second chat becoming the main one trades places. */
   readonly showMain: (main: { threadKey: string; draft: boolean }) => void;
   readonly closeTabs: (ids: readonly string[]) => void;
+  /** Closes chats the user chose to close, so they can be reopened. */
+  readonly closeChats: (ids: readonly string[]) => void;
+  readonly togglePinned: (id: string) => void;
   /** Puts a tab where another one is; the tabs between them shift over. */
   readonly moveTab: (id: string, targetId: string) => void;
 }
@@ -88,6 +107,12 @@ export const panelTabId = (threadKey: string, surfaceId: string) =>
 
 const touched = (recentIds: readonly string[], id: string) =>
   recentIds.at(-1) === id ? recentIds : [...recentIds.filter((entry) => entry !== id), id];
+
+const isPinned = (tab: WorkspaceTab) => tab.kind === "chat" && tab.pinned === true;
+const pinnedFirst = (tabs: readonly WorkspaceTab[]) => [
+  ...tabs.filter(isPinned),
+  ...tabs.filter((tab) => !isPinned(tab)),
+];
 
 /** `split` keeps its tab: it is on screen, however long ago it was opened. */
 export function withChatTab(
@@ -107,14 +132,16 @@ export function withChatTab(
     };
   }
   const tabs = [...state.tabs, { id, kind: "chat" as const, ...chat }];
-  const chats = tabs.filter((tab) => tab.kind === "chat");
+  const chats = tabs.filter((tab) => tab.kind === "chat" && !isPinned(tab));
   if (chats.length <= MAX_CHAT_TABS) return { tabs, recentIds };
-  const oldest = chats
+  // More than one when tabs were unpinned.
+  const dropped = chats
     .filter((tab) => tab.threadKey !== state.split?.threadKey)
-    .toSorted((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id))[0]!;
+    .toSorted((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id))
+    .slice(0, chats.length - MAX_CHAT_TABS);
   return {
-    tabs: tabs.filter((tab) => tab !== oldest),
-    recentIds: recentIds.filter((entry) => entry !== oldest.id),
+    tabs: tabs.filter((tab) => !dropped.some((entry) => entry === tab)),
+    recentIds: recentIds.filter((entry) => !dropped.some(({ id }) => id === entry)),
   };
 }
 
@@ -164,6 +191,7 @@ function restoredTab(value: unknown): WorkspaceTab[] {
         threadKey,
         draft: tab.draft === true,
         title: typeof tab.title === "string" ? tab.title : "",
+        ...(tab.pinned === true && { pinned: true }),
       },
     ];
   }
@@ -195,6 +223,7 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
       split: null,
       main: null,
       picking: null,
+      closed: [],
       showChat: (chat) => set((state) => withChatTab(state, chat)),
       addChatTab: (chat) => set((state) => withBackgroundChatTab(state, chat)),
       openSplit: (chat, direction) =>
@@ -215,12 +244,40 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
           tabs: state.tabs.filter((tab) => !ids.includes(tab.id)),
           recentIds: state.recentIds.filter((id) => !ids.includes(id)),
         })),
+      closeChats: (ids) =>
+        set((state) => {
+          let { tabs } = state;
+          const closed = [...state.closed];
+          const after = useClosedViewStore.getState().entries[0]?.id ?? null;
+          for (const id of ids) {
+            const index = tabs.findIndex((tab) => tab.id === id);
+            const tab = tabs[index];
+            if (tab?.kind !== "chat") continue;
+            closed.push({ tab, index, after });
+            tabs = tabs.toSpliced(index, 1);
+          }
+          return {
+            tabs,
+            closed: closed.slice(-MAX_CLOSED_CHATS),
+            recentIds: state.recentIds.filter((id) => !ids.includes(id)),
+          };
+        }),
+      togglePinned: (id) =>
+        set(({ tabs }) => ({
+          tabs: pinnedFirst(
+            tabs.map((tab) =>
+              tab.id === id && tab.kind === "chat" ? { ...tab, pinned: !isPinned(tab) } : tab,
+            ),
+          ),
+        })),
       moveTab: (id, targetId) =>
         set(({ tabs }) => {
           const moving = tabs.find((tab) => tab.id === id);
           const to = tabs.findIndex((tab) => tab.id === targetId);
           if (moving === undefined || to === -1) return {};
-          return { tabs: tabs.filter((tab) => tab !== moving).toSpliced(to, 0, moving) };
+          return {
+            tabs: pinnedFirst(tabs.filter((tab) => tab !== moving).toSpliced(to, 0, moving)),
+          };
         }),
     }),
     {
@@ -239,7 +296,7 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
         const tabs = Array.isArray(saved?.tabs) ? saved.tabs.flatMap(restoredTab) : [];
         return {
           ...current,
-          tabs: [...new Map(tabs.map((tab) => [tab.id, tab])).values()],
+          tabs: pinnedFirst([...new Map(tabs.map((tab) => [tab.id, tab])).values()]),
           recentIds: Array.isArray(saved?.recentIds)
             ? saved.recentIds.filter((id): id is string => typeof id === "string")
             : [],
@@ -320,5 +377,35 @@ export function enterPanelTab(ref: ScopedThreadRef, surfaceId: string, open?: ()
 }
 
 /** For a thread that is gone. */
-export const closeChatTab = (ref: ScopedThreadRef) =>
-  useWorkspaceTabsStore.getState().closeTabs([chatTabId(scopedThreadKey(ref))]);
+export function closeChatTab(ref: ScopedThreadRef) {
+  const id = chatTabId(scopedThreadKey(ref));
+  useWorkspaceTabsStore.getState().closeTabs([id]);
+  useWorkspaceTabsStore.setState(({ closed }) => ({
+    closed: closed.filter(({ tab }) => tab.id !== id),
+  }));
+}
+
+/**
+ * Puts back the chat tab closed last that is not open again and `exists`. Null without one, or when
+ * a panel tab was closed after it.
+ */
+export function takeClosedChat(exists: (tab: ChatTab) => boolean): ChatTab | null {
+  const { tabs, closed } = useWorkspaceTabsStore.getState();
+  const left = closed.filter(
+    ({ tab }) => !tabs.some((entry) => entry.id === tab.id) && exists(tab),
+  );
+  const last = left.at(-1);
+  const views = useClosedViewStore.getState().entries;
+  const viewIsNewer =
+    last !== undefined &&
+    (last.after === null ? views.length > 0 : views.findIndex(({ id }) => id === last.after) > 0);
+  if (last === undefined || viewIsNewer) {
+    useWorkspaceTabsStore.setState({ closed: left });
+    return null;
+  }
+  useWorkspaceTabsStore.setState({
+    closed: left.slice(0, -1),
+    tabs: pinnedFirst(tabs.toSpliced(last.index, 0, last.tab)),
+  });
+  return last.tab;
+}

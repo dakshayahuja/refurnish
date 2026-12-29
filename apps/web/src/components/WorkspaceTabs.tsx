@@ -2,6 +2,7 @@ import {
   closestCenter,
   DndContext,
   type DragEndEvent,
+  type DragStartEvent,
   PointerSensor,
   useSensor,
   useSensors,
@@ -28,8 +29,11 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
+  useRef,
   useState,
+  type Ref,
 } from "react";
 
 import {
@@ -38,6 +42,7 @@ import {
   Files,
   Globe2,
   MessageSquareIcon,
+  PinIcon,
   Plus,
   SearchIcon,
   Smartphone,
@@ -51,6 +56,7 @@ import { isElectron } from "../env";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
+import { workspaceChatRoute } from "../lib/workspaceChatRoute";
 import { focusTerminal } from "../lib/terminalFocus";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
@@ -68,7 +74,7 @@ import {
 } from "../state/entities";
 import { useKnownTerminalSessions } from "../state/terminalSessions";
 import { environmentThreadShells } from "../state/threads";
-import { buildThreadRouteParams, type ThreadRouteTarget } from "../threadRoutes";
+import type { ThreadRouteTarget } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 import {
@@ -82,7 +88,7 @@ import {
   useWorkspaceTabsStore,
   type WorkspaceTab,
 } from "../workspaceTabsStore";
-import { BackgroundThreadContext } from "./chat/backgroundThread";
+import { BackgroundThreadContext, CloseChatTabContext } from "./chat/backgroundThread";
 import { OpenChatDialog } from "./OpenChatDialog";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { surfaceTitle } from "./RightPanelTabs";
@@ -102,6 +108,7 @@ import { PanelTabCloseButton } from "./ui/panel-tab-close-button";
 import { ScrollArea } from "./ui/scroll-area";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { useSidebarMobile } from "./ui/sidebar";
+import { SplitDropArea } from "./SplitDropArea";
 import { SPLIT_WIDTH_PROPERTY, WorkspaceSplit } from "./WorkspaceSplit";
 
 /** The kinds a workspace tab can show; the rest belong beside their chat. */
@@ -180,13 +187,8 @@ function useSurfaceTitles(ref: ScopedThreadRef | null) {
 function useShowThread() {
   const navigate = useNavigate();
   return (key: string) => {
-    const ref = parseScopedThreadKey(key);
-    if (ref === null) return;
-    const draftId =
-      readThreadShell(ref) === null ? useComposerDraftStore.getState().getDraftIdByRef(ref) : null;
-    void (draftId === null
-      ? navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) })
-      : navigate({ to: "/draft/$draftId", params: { draftId } }));
+    const route = workspaceChatRoute(key);
+    if (route !== null) void navigate(route);
   };
 }
 
@@ -217,6 +219,7 @@ export function WorkspaceTabs({
   // The effect below trades the two chats before paint; until then the second one must not mount
   // the chat the main view already shows.
   const split = shown && savedSplit?.threadKey !== threadKey ? savedSplit : null;
+  const strip = useRef<TabStripHandle>(null);
   const [body, setBody] = useState<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the workspace, whose width the window and the sidebar both change
@@ -264,7 +267,13 @@ export function WorkspaceTabs({
       style={shown ? OUTER_STYLE : undefined}
     >
       {shown ? (
-        <WorkspaceTabStrip threadKey={threadKey} draft={draft} makesRoom={makesRoom} />
+        <WorkspaceTabStrip
+          ref={strip}
+          threadKey={threadKey}
+          draft={draft}
+          makesRoom={makesRoom}
+          body={body}
+        />
       ) : null}
       <div
         ref={setBody}
@@ -287,17 +296,21 @@ export function WorkspaceTabs({
           )}
         >
           <BackgroundThreadContext value={background || secondActive}>
-            {children}
+            <CloseChatTabContext value={shown ? () => strip.current?.closeChat(threadKey) : null}>
+              {children}
+            </CloseChatTabContext>
           </BackgroundThreadContext>
         </div>
         {split ? (
-          <WorkspaceSplit
-            split={split}
-            sideBySide={direction === "right"}
-            active={secondActive}
-            onActivate={() => setSecondUsed(true)}
-            style={SECOND_CHAT_STYLE}
-          />
+          <CloseChatTabContext value={() => strip.current?.closeChat(split.threadKey)}>
+            <WorkspaceSplit
+              split={split}
+              sideBySide={direction === "right"}
+              active={secondActive}
+              onActivate={() => setSecondUsed(true)}
+              style={SECOND_CHAT_STYLE}
+            />
+          </CloseChatTabContext>
         ) : null}
       </div>
     </div>
@@ -314,15 +327,24 @@ function usePanelTabShown(threadKey: string | null) {
   });
 }
 
+interface TabStripHandle {
+  readonly closeChat: (threadKey: string) => void;
+}
+
 function WorkspaceTabStrip({
+  ref,
   threadKey,
   draft,
   makesRoom,
+  body,
 }: {
+  readonly ref: Ref<TabStripHandle>;
   readonly threadKey: string;
   readonly draft: boolean;
   /** The second chat is below for now, whatever its direction says. */
   readonly makesRoom: boolean;
+  /** The workspace under the strip. */
+  readonly body: HTMLElement | null;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -338,8 +360,37 @@ function WorkspaceTabStrip({
   const showThread = useShowThread();
   // A press that moves less than this still counts as a click.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // Where the workspace is, while a chat's tab is dragged.
+  const [dropBounds, setDropBounds] = useState<DOMRect | null>(null);
+  const dropEdge = useRef<SplitDirection | null>(null);
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const splitWith = (tab: Extract<WorkspaceTab, { kind: "chat" }>, direction: SplitDirection) => {
+    const { openSplit, recentIds } = useWorkspaceTabsStore.getState();
+    const onScreen = tab.threadKey === threadKey;
+    // The chat on screen moves over, and the one used before it takes its place.
+    const before = tabs
+      .filter((entry) => entry.kind === "chat" && entry !== tab && !gone.includes(entry.id))
+      .filter((entry) => !hiddenKeys.has(shellThreadKey(parseScopedThreadKey(entry.threadKey)!)))
+      .toSorted((a, b) => recentIds.indexOf(b.id) - recentIds.indexOf(a.id))[0]?.threadKey;
+    const next = splitKey ?? before;
+    if (tab.draft || (onScreen && next === undefined)) {
+      useWorkspaceTabsStore.setState({ picking: direction });
+      return;
+    }
+    if (onScreen) leavePanelTab(threadKey);
+    openSplit({ threadKey: tab.threadKey, title: tab.title }, direction);
+    if (onScreen) showThread(next!);
+  };
+  const onDragStart = ({ active }: DragStartEvent) => {
+    dropEdge.current = null;
+    if (body === null || !tabs.some((tab) => tab.id === active.id && tab.kind === "chat")) return;
+    setDropBounds(body.getBoundingClientRect());
+  };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (over) useWorkspaceTabsStore.getState().moveTab(String(active.id), String(over.id));
+    setDropBounds(null);
+    const tab = tabs.find((entry) => entry.id === active.id);
+    if (dropEdge.current !== null && tab?.kind === "chat") splitWith(tab, dropEdge.current);
+    else if (over) useWorkspaceTabsStore.getState().moveTab(String(active.id), String(over.id));
   };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records what the route shows in the persisted tab store
@@ -383,8 +434,9 @@ function WorkspaceTabStrip({
     const ids = closing.map((tab) => tab.id);
     const index = tabs.findIndex((tab) => tab.id === activeId);
     const stays = (tab: WorkspaceTab) => !ids.includes(tab.id);
-    const { closeSplit, closeTabs } = useWorkspaceTabsStore.getState();
-    closeTabs(ids);
+    const store = useWorkspaceTabsStore.getState();
+    const { closeSplit } = store;
+    store.closeChats(ids);
     if (splitKey !== undefined && ids.includes(chatTabId(splitKey))) closeSplit();
     if (!ids.includes(activeId)) return;
     const others = tabs.filter((tab) => stays(tab) && tab.threadKey !== splitKey);
@@ -398,6 +450,11 @@ function WorkspaceTabStrip({
     if (next) activate(next);
     else void navigate({ to: "/" });
   };
+  const othersToClose = (list: readonly WorkspaceTab[], kept?: WorkspaceTab) =>
+    list.filter((entry) => entry.kind === "chat" && entry.pinned !== true && entry !== kept);
+  useImperativeHandle(ref, () => ({
+    closeChat: (key) => closeChats(tabs.filter((tab) => tab.id === chatTabId(key))),
+  }));
 
   return (
     <nav
@@ -421,7 +478,9 @@ function WorkspaceTabStrip({
             sensors={sensors}
             collisionDetection={closestCenter}
             modifiers={TAB_DRAG_MODIFIERS}
+            onDragStart={onDragStart}
             onDragEnd={onDragEnd}
+            onDragCancel={() => setDropBounds(null)}
           >
             <SortableContext
               items={tabs.map((tab) => tab.id)}
@@ -436,12 +495,8 @@ function WorkspaceTabStrip({
                     beside={tab.threadKey === splitKey}
                     onActivate={() => activate(tab)}
                     onClose={() => closeChats([tab])}
-                    onCloseOthers={() =>
-                      closeChats(tabs.filter((entry) => entry.kind === "chat" && entry !== tab))
-                    }
-                    onCloseToRight={() =>
-                      closeChats(tabs.slice(index + 1).filter((entry) => entry.kind === "chat"))
-                    }
+                    onCloseOthers={() => closeChats(othersToClose(tabs, tab))}
+                    onCloseToRight={() => closeChats(othersToClose(tabs.slice(index + 1)))}
                   />
                 ) : (
                   <PanelTab
@@ -464,6 +519,14 @@ function WorkspaceTabStrip({
           onSwap={() => {
             leavePanelTab(split.threadKey);
             showThread(split.threadKey);
+          }}
+        />
+      )}
+      {dropBounds === null ? null : (
+        <SplitDropArea
+          bounds={dropBounds}
+          onEdge={(edge) => {
+            dropEdge.current = edge;
           }}
         />
       )}
@@ -617,11 +680,14 @@ function ChatTab({
       state={status?.label}
       active={active}
       beside={beside}
+      pinned={tab.pinned === true}
       onActivate={onActivate}
       onClose={onClose}
       icon={
         status ? (
           <TopStatusIcon icon={status.icon} className={cn("size-3.5", status.className)} />
+        ) : tab.pinned ? (
+          <PinIcon className="size-3.5 shrink-0" />
         ) : project ? (
           <ProjectFavicon project={project} className="size-3.5 shrink-0" />
         ) : (
@@ -632,6 +698,9 @@ function ChatTab({
         <>
           <SplitMenuItems onSplit={split} />
           <MenuSeparator />
+          <MenuItem onClick={() => useWorkspaceTabsStore.getState().togglePinned(tab.id)}>
+            {tab.pinned ? <T>Unpin tab</T> : <T>Pin tab</T>}
+          </MenuItem>
           <MenuItem onClick={onClose}>
             <T>Close tab</T>
           </MenuItem>
@@ -720,6 +789,7 @@ function TabFrame({
   detail,
   active,
   beside = false,
+  pinned = false,
   icon,
   menu,
   onActivate,
@@ -733,6 +803,8 @@ function TabFrame({
   readonly detail?: string | undefined;
   readonly active: boolean;
   readonly beside?: boolean;
+  /** Smaller, and without a close button to hit by accident. */
+  readonly pinned?: boolean;
   readonly icon: ReactNode;
   readonly menu: ReactNode;
   readonly onActivate: () => void;
@@ -766,7 +838,8 @@ function TabFrame({
         style={{ transform: DragCSS.Translate.toString(transform), transition }}
         data-active-workspace-tab={active}
         className={cn(
-          "group/tab relative isolate flex h-7 max-w-48 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-2.5 pl-1.5 text-xs",
+          "group/tab relative isolate flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-2.5 pl-1.5 text-xs",
+          pinned ? "max-w-28" : "max-w-48",
           active
             ? "bg-accent text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid"
             : beside
@@ -778,15 +851,19 @@ function TabFrame({
           if (event.button === 1) event.preventDefault();
         }}
         onAuxClick={(event) => {
-          if (event.button !== 1) return;
+          if (event.button !== 1 || pinned) return;
           event.preventDefault();
           onClose();
         }}
         onContextMenu={openMenu}
       >
-        <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={onClose}>
-          {icon}
-        </PanelTabCloseButton>
+        {pinned ? (
+          icon
+        ) : (
+          <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={onClose}>
+            {icon}
+          </PanelTabCloseButton>
+        )}
         <SharedTooltipTrigger
           side="bottom"
           render={

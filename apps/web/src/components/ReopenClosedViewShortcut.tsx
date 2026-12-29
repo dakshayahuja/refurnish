@@ -16,6 +16,8 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useClosedViewStore } from "../closedViewStore";
+import { reopenClosedChat } from "../lib/workspaceChatRoute";
+import { useWorkspaceTabsStore } from "../workspaceTabsStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
@@ -145,7 +147,8 @@ export function ReopenClosedViewShortcut() {
     (state) => selectThreadRightPanelState(state.byThreadKey, threadRef ?? pagePanelRef).isOpen,
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const hasHistory = useClosedViewStore((state) => state.entries.length > 0);
+  const hasClosedChat = useWorkspaceTabsStore((state) => state.closed.length > 0);
+  const hasHistory = useClosedViewStore((state) => state.entries.length > 0) || hasClosedChat;
   const openPreview = useAtomCommand(previewEnvironment.open);
   const pending = useRef(Promise.resolve());
   type ReopenNavigation = { location: typeof router.history.location };
@@ -218,6 +221,12 @@ export function ReopenClosedViewShortcut() {
   };
 
   const reopenNext = useEffectEvent(async (request: ReopenNavigation) => {
+    const chat = reopenClosedChat();
+    if (chat !== null) {
+      // Not awaited: a declined navigation never settles.
+      void navigate(chat);
+      return;
+    }
     const requested = new Set(useClosedViewStore.getState().entries.map((entry) => entry.id));
     const workflowRunIds = new Map<EnvironmentId, ReadonlySet<string> | null>();
     const ownerFamilies = new Map<string, OrchestrationV2ThreadFamily | null>();
@@ -378,7 +387,8 @@ export function ReopenClosedViewShortcut() {
       if (
         event.defaultPrevented ||
         isCommandPaletteOpen() ||
-        useClosedViewStore.getState().entries.length === 0 ||
+        (useClosedViewStore.getState().entries.length === 0 &&
+          useWorkspaceTabsStore.getState().closed.length === 0) ||
         (event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]"))
       )
         return;
