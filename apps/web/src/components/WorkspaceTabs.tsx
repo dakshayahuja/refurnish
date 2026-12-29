@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type ReactNode,
+  use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -21,6 +22,7 @@ import {
 } from "react";
 
 import {
+  ArrowRightLeftIcon,
   FileDiff,
   Files,
   Globe2,
@@ -31,6 +33,7 @@ import {
   SquareSplitHorizontal,
   SquareSplitVertical,
   TerminalSquare,
+  XIcon,
 } from "~/classicIcons";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
@@ -64,9 +67,11 @@ import {
   shownPanelTab,
   chatTabId,
   type SplitDirection,
+  type WorkspaceSplit as WorkspaceSplitState,
   useWorkspaceTabsStore,
   type WorkspaceTab,
 } from "../workspaceTabsStore";
+import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { OpenChatDialog } from "./OpenChatDialog";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { surfaceTitle } from "./RightPanelTabs";
@@ -117,12 +122,16 @@ const BESIDE_SPLIT_STYLE = {
   ...CONTENT_STYLE,
   "--workspace-controls-right": `calc(var(--workspace-window-controls-right) + var(${SPLIT_WIDTH_PROPERTY}, 0px))`,
 } as CSSProperties;
+const SECOND_CHAT_STYLE = {
+  ...CONTENT_STYLE,
+  "--workspace-controls-right": "var(--workspace-window-controls-right)",
+} as CSSProperties;
 const OUTER_STYLE = {
   "--workspace-tabs-height": STRIP_HEIGHT,
   "--workspace-window-controls-right": "var(--workspace-controls-right)",
 } as CSSProperties;
 
-// Narrower than this, two chats and the main one's side panel do not fit in a row.
+// Narrower than this, two chats and a side panel do not fit in a row.
 const THREE_COLUMNS_WIDTH = 1500;
 
 const scrollIntoView = (node: HTMLElement | null) =>
@@ -204,15 +213,34 @@ export function WorkspaceTabs({
     measure();
     return observeResize(body, measure);
   }, [body]);
-  const sidePanelOpen = useRightPanelStore(
-    (state) =>
-      threadKey !== null &&
-      selectThreadRightPanelState(state.byThreadKey, parseScopedThreadKey(threadKey)).isOpen,
+  const splitKey = split?.threadKey ?? null;
+  const sidePanelOpen = useRightPanelStore((state) =>
+    [panelTabShown ? null : threadKey, splitKey].some(
+      (key) =>
+        key !== null &&
+        selectThreadRightPanelState(state.byThreadKey, parseScopedThreadKey(key)).isOpen,
+    ),
   );
-  // The second chat makes room below for as long as the side panel is open.
-  const makesRoom = narrow && sidePanelOpen && !panelTabShown && split?.direction === "right";
+  // The second chat makes room below for as long as a side panel is open.
+  const makesRoom = narrow && sidePanelOpen && split?.direction === "right";
   const direction = makesRoom ? "down" : split?.direction;
-  const showThread = useShowThread();
+  // The chat last used takes the window's keys. A new second chat takes the focus, and so the keys.
+  const [secondUsed, setSecondUsed] = useState(false);
+  const secondActive = split !== null && secondUsed;
+  const background = use(BackgroundThreadContext);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a browser page is drawn outside both chats, so its focus is only heard on the document
+  useEffect(() => {
+    if (body === null || splitKey === null) return;
+    const onFocusIn = () => {
+      const page = document.activeElement?.closest<HTMLElement>("[data-preview-viewport]");
+      const tabId = page?.dataset.previewViewport;
+      if (tabId === undefined) return;
+      const slot = body.querySelector(`[data-browser-surface-slot="${CSS.escape(tabId)}"]`);
+      if (slot) setSecondUsed(slot.closest("[data-workspace-split]") !== null);
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, [body, splitKey]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records which chat the route shows in the tab store, which trades places with the second chat
   useLayoutEffect(() => {
     if (threadKey !== null) useWorkspaceTabsStore.getState().showMain({ threadKey, draft });
@@ -222,7 +250,9 @@ export function WorkspaceTabs({
       className={shown ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"}
       style={shown ? OUTER_STYLE : undefined}
     >
-      {shown ? <WorkspaceTabStrip threadKey={threadKey} draft={draft} /> : null}
+      {shown ? (
+        <WorkspaceTabStrip threadKey={threadKey} draft={draft} makesRoom={makesRoom} />
+      ) : null}
       <div
         ref={setBody}
         className={
@@ -233,6 +263,8 @@ export function WorkspaceTabs({
       >
         <div
           style={shown ? (split ? BESIDE_SPLIT_STYLE : CONTENT_STYLE) : undefined}
+          onPointerDownCapture={() => setSecondUsed(false)}
+          onFocusCapture={() => setSecondUsed(false)}
           className={cn(
             shown ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents",
             // A panel tab has its own tab here, so the panel's tab row and controls would repeat it.
@@ -241,16 +273,17 @@ export function WorkspaceTabs({
               "[&_[data-right-panel-tabbar]]:hidden [&_[data-workspace-titlebar-controls]]:hidden",
           )}
         >
-          {children}
+          <BackgroundThreadContext value={background || secondActive}>
+            {children}
+          </BackgroundThreadContext>
         </div>
         {split ? (
           <WorkspaceSplit
             split={split}
-            makesRoom={makesRoom}
-            onMakeMain={() => {
-              leavePanelTab(split.threadKey);
-              showThread(split.threadKey);
-            }}
+            sideBySide={direction === "right"}
+            active={secondActive}
+            onActivate={() => setSecondUsed(true)}
+            style={SECOND_CHAT_STYLE}
           />
         ) : null}
       </div>
@@ -271,9 +304,12 @@ function usePanelTabShown(threadKey: string | null) {
 function WorkspaceTabStrip({
   threadKey,
   draft,
+  makesRoom,
 }: {
   readonly threadKey: string;
   readonly draft: boolean;
+  /** The second chat is below for now, whatever its direction says. */
+  readonly makesRoom: boolean;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -283,7 +319,8 @@ function WorkspaceTabStrip({
     shownSurface === null ? chatTabId(threadKey) : panelTabId(threadKey, shownSurface);
   const title = useQuietThreadShell(parseScopedThreadKey(threadKey))?.title ?? "";
   const gone = useGoneTabIds(tabs, activeId);
-  const splitKey = useWorkspaceTabsStore((state) => state.split?.threadKey);
+  const split = useWorkspaceTabsStore((state) => state.split);
+  const splitKey = split?.threadKey;
   const picking = useWorkspaceTabsStore((state) => state.picking);
   const showThread = useShowThread();
 
@@ -390,6 +427,16 @@ function WorkspaceTabStrip({
         </div>
       </ScrollArea>
       <AddTabMenu threadKey={threadKey} tabs={tabs} onShowChat={() => leavePanelTab(threadKey)} />
+      {split === null || splitKey === threadKey ? null : (
+        <SplitControls
+          split={split}
+          makesRoom={makesRoom}
+          onSwap={() => {
+            leavePanelTab(split.threadKey);
+            showThread(split.threadKey);
+          }}
+        />
+      )}
       {picking === null ? null : (
         <OpenChatDialog
           label={picking === "tab" ? gt`Open a chat in a new tab` : gt`Choose the second chat`}
@@ -410,6 +457,63 @@ function WorkspaceTabStrip({
         />
       )}
     </nav>
+  );
+}
+
+function SplitControls({
+  split,
+  makesRoom,
+  onSwap,
+}: {
+  readonly split: WorkspaceSplitState;
+  readonly makesRoom: boolean;
+  readonly onSwap: () => void;
+}) {
+  const gt = useGT();
+  const changeSplit = useWorkspaceTabsStore((state) => state.changeSplit);
+  const closeSplit = useWorkspaceTabsStore((state) => state.closeSplit);
+  const sideBySide = split.direction === "right";
+  return (
+    <div
+      role="group"
+      aria-label={gt`Split`}
+      className="ms-auto flex shrink-0 items-center gap-0.5 ps-2"
+    >
+      <StripButton label={gt`Swap the two chats`} onClick={onSwap}>
+        <ArrowRightLeftIcon className={sideBySide && !makesRoom ? undefined : "rotate-90"} />
+      </StripButton>
+      {makesRoom ? null : (
+        <StripButton
+          label={sideBySide ? gt`Move below` : gt`Move to the right`}
+          onClick={() => changeSplit({ direction: sideBySide ? "down" : "right" })}
+        >
+          {sideBySide ? <SquareSplitVertical /> : <SquareSplitHorizontal />}
+        </StripButton>
+      )}
+      <StripButton label={gt`Close split`} onClick={closeSplit}>
+        <XIcon />
+      </StripButton>
+    </div>
+  );
+}
+
+function StripButton({
+  label,
+  onClick,
+  children,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <SharedTooltipTrigger
+      side="bottom"
+      render={<Button aria-label={label} size="icon-sm" variant="ghost-muted" onClick={onClick} />}
+      label={label}
+    >
+      {children}
+    </SharedTooltipTrigger>
   );
 }
 

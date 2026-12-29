@@ -8,6 +8,7 @@ import "~/index.css";
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useComposerDraftStore } from "~/composerDraftStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { useWorkspaceTabsStore } from "~/workspaceTabsStore";
@@ -48,39 +49,39 @@ async function openApp({
   width = 1280,
   saved = { tabs: [], recentIds: [], panelView: null, split: null, main: null, picking: null },
   panels = {},
+  threads = ["alpha", "beta", "gamma"].map((name) => threadWithHistory(name, 1)),
 }: {
   path?: string;
   width?: number;
   saved?: Partial<ReturnType<typeof useWorkspaceTabsStore.getState>>;
   panels?: ReturnType<typeof useRightPanelStore.getState>["byThreadKey"];
+  threads?: Parameters<typeof installFakeEnvironment>[0];
 } = {}) {
   useWorkspaceTabsStore.setState(saved);
   useRightPanelStore.setState({ byThreadKey: panels });
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState());
   await page.viewport(width, 800);
-  const environment = installFakeEnvironment(
-    ["alpha", "beta", "gamma"].map((name) => threadWithHistory(name, 1)),
-    {
-      acceptCommands: true,
-      providers: [
-        {
-          ...CODEX_PROVIDER,
-          usageLimits: {
-            checkedAt: "2026-01-01T00:00:00.000Z",
-            windows: [
-              {
-                id: "session",
-                kind: "session",
-                label: "Session",
-                usedPercent: 100,
-                windowDurationMins: 300,
-                resetsAt: "2099-01-01T00:00:00.000Z",
-              },
-            ],
-          },
+  const environment = installFakeEnvironment(threads, {
+    acceptCommands: true,
+    providers: [
+      {
+        ...CODEX_PROVIDER,
+        usageLimits: {
+          checkedAt: "2026-01-01T00:00:00.000Z",
+          windows: [
+            {
+              id: "session",
+              kind: "session",
+              label: "Session",
+              usedPercent: 100,
+              windowDurationMins: 300,
+              resetsAt: "2099-01-01T00:00:00.000Z",
+            },
+          ],
         },
-      ],
-    },
-  );
+      },
+    ],
+  });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -202,7 +203,8 @@ it("reopens the same tabs after a reload", async () => {
 });
 
 const secondChat = () => page.getByRole("region", { name: "Second chat" });
-const secondTitle = () => document.querySelector("[data-workspace-split] h2")?.textContent ?? null;
+const secondTitle = () =>
+  document.querySelector("[data-workspace-split] [data-chat-header] h2")?.textContent ?? null;
 const mainComposer = () => document.querySelector("[data-testid='composer-editor']");
 const rowMenu = async (id: string, item: string) => {
   await userEvent.click(
@@ -236,7 +238,7 @@ it("puts a second chat beside the first, trades their places, and closes", async
   await expect.poll(secondTitle).toBe("Thread alpha");
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/beta`);
   expect(document.querySelectorAll("[data-testid='composer-editor']")).toHaveLength(2);
-  await userEvent.click(secondChat().getByRole("button", { name: "Swap the two chats" }));
+  await userEvent.click(nav().getByRole("button", { name: "Swap the two chats" }));
   await expect.poll(secondTitle).toBe("Thread beta");
 
   // Another chat takes the main view and leaves the second one alone.
@@ -244,7 +246,7 @@ it("puts a second chat beside the first, trades their places, and closes", async
   await expect.poll(activeTab).toBe("Thread gamma");
   expect(secondTitle()).toBe("Thread beta");
 
-  await userEvent.click(secondChat().getByRole("button", { name: "Move below" }));
+  await userEvent.click(nav().getByRole("button", { name: "Move below" }));
   await expect
     .poll(
       () =>
@@ -252,7 +254,7 @@ it("puts a second chat beside the first, trades their places, and closes", async
         mainComposer()!.getBoundingClientRect().top,
     )
     .toBe(true);
-  await userEvent.click(secondChat().getByRole("button", { name: "Close split" }));
+  await userEvent.click(nav().getByRole("button", { name: "Close split" }));
   await expect.poll(secondTitle).toBeNull();
   await expect.poll(activeTab).toBe("Thread gamma");
 });
@@ -263,11 +265,96 @@ it("moves the second chat below while the side panel is open", async () => {
   const place = () =>
     document.querySelector("[data-workspace-split]")?.getAttribute("data-workspace-split");
   await expect.poll(place).toBe("right");
-  const togglePanel = page.getByRole("button", { name: "Toggle right panel" });
-  await userEvent.click(togglePanel);
-  await expect.poll(place).toBe("down");
-  await userEvent.click(togglePanel);
-  await expect.poll(place).toBe("right");
+  const buttons = page.getByRole("button", { name: "Toggle right panel" });
+  // Either chat's panel needs the width.
+  for (const togglePanel of [buttons.first(), buttons.last()]) {
+    await userEvent.click(togglePanel);
+    await expect.poll(place).toBe("down");
+    await userEvent.click(togglePanel);
+    await expect.poll(place).toBe("right");
+  }
+});
+
+const panelOf = (id: string) =>
+  useRightPanelStore.getState().byThreadKey[`${ENVIRONMENT_ID}:${id}`] ?? null;
+const answerOf = (id: string) => page.getByText(`Answer 0 for ${id}.`);
+
+it("gives keys and pastes to the chat last used, and only to that one", async () => {
+  await using _app = await openApp();
+  await rowMenu("beta", "Split down");
+  const second = secondChat().getByTestId("composer-editor");
+  await expect.element(second).toHaveFocus();
+  const typeAt = async (id: string, text: string) => {
+    await userEvent.click(answerOf(id));
+    await userEvent.keyboard(text);
+    const clipboardData = new DataTransfer();
+    (document.activeElement as HTMLElement).blur();
+    clipboardData.setData("text/plain", ` pasted ${id}`);
+    answerOf(id)
+      .element()
+      .dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+      );
+  };
+  await typeAt("alpha", "one");
+  await typeAt("beta", "two");
+  await expect.poll(() => second.element().textContent).toBe("two pasted beta");
+  await expect.poll(() => mainComposer()?.textContent).toBe("one pasted alpha");
+
+  // A panel key acts on that chat's panel, and its launcher's keys open one tab there.
+  await userEvent.click(answerOf("beta"));
+  await userEvent.click(page.getByRole("button", { name: "Toggle right panel" }).first());
+  await userEvent.click(page.getByRole("button", { name: "Toggle right panel" }).last());
+  await expect
+    .poll(() => [panelOf("alpha")?.isOpen, panelOf("beta")?.isOpen])
+    .toEqual([true, true]);
+  await userEvent.keyboard("t");
+  await expect
+    .poll(() => panelOf("beta")?.surfaces.map((surface) => surface.kind))
+    .toEqual(["terminal"]);
+  expect(panelOf("alpha")?.surfaces).toEqual([]);
+  expect(secondTitle()).toBe("Thread beta");
+  // The new terminal takes the focus, and the composer does not take it back.
+  await expect
+    .poll(() => {
+      const terminal = document.activeElement?.closest("[data-terminal-owner]");
+      return terminal?.closest("[data-workspace-split]") != null;
+    })
+    .toBe(true);
+});
+
+it("opens a file link from the second chat in its own panel", async () => {
+  const beta = threadWithHistory("beta", 1);
+  const items = beta.items!.map((item) =>
+    item.type === "assistant_message"
+      ? { ...item, text: "See [Sidebar.tsx](/repo/src/Sidebar.tsx)." }
+      : item,
+  );
+  await using _app = await openApp({
+    threads: [threadWithHistory("alpha", 1), { ...beta, items }],
+  });
+  await rowMenu("beta", "Split down");
+  await userEvent.click(secondChat().getByRole("link", { name: /Sidebar.tsx/ }));
+  await expect.poll(() => panelOf("beta")?.isOpen).toBe(true);
+  expect(panelOf("alpha")?.isOpen ?? false).toBe(false);
+  expect(secondTitle()).toBe("Thread beta");
+});
+
+it("opens a side chat from the second chat in its own panel", async () => {
+  await using _app = await openApp();
+  await rowMenu("beta", "Split down");
+  const second = secondChat().getByTestId("composer-editor");
+  await userEvent.click(second);
+  await userEvent.keyboard("/btw");
+  await expect.element(page.getByRole("option", { name: /btw/ })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(secondChat().getByRole("button", { name: "Toggle right panel" }));
+  await userEvent.click(secondChat().getByRole("button", { name: /Side chat/ }));
+  await expect
+    .poll(() => panelOf("beta")?.surfaces.map((surface) => surface.kind))
+    .toEqual(["thread"]);
+  expect(panelOf("alpha")?.isOpen ?? false).toBe(false);
+  expect(secondTitle()).toBe("Thread beta");
 });
 
 it("sends from the second chat to its own thread", async () => {
@@ -291,7 +378,7 @@ it("keeps unsent text with its own chat when chats trade places or are replaced"
   await userEvent.keyboard("for beta");
   await expect.element(second).toHaveTextContent("for beta");
 
-  await userEvent.click(secondChat().getByRole("button", { name: "Swap the two chats" }));
+  await userEvent.click(nav().getByRole("button", { name: "Swap the two chats" }));
   await expect.poll(secondTitle).toBe("Thread alpha");
   await expect.element(second).toHaveTextContent("for alpha");
   await expect.poll(() => mainComposer()?.textContent).toBe("for beta");
@@ -311,7 +398,7 @@ it("keeps unsent text with its own chat when chats trade places or are replaced"
   await expect.element(second).toHaveTextContent("");
   await expect.element(secondChat().getByText("for alpha", { exact: true }).first()).toBeVisible();
   expect(mainComposer()?.textContent).toBe("for beta");
-  await userEvent.click(secondChat().getByRole("button", { name: "Swap the two chats" }));
+  await userEvent.click(nav().getByRole("button", { name: "Swap the two chats" }));
   await expect.poll(secondTitle).toBe("Thread beta");
   await expect.element(secondChat().getByText("for alpha")).not.toBeInTheDocument();
 });

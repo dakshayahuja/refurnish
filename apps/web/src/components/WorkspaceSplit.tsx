@@ -1,40 +1,26 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  parseScopedThreadKey,
-  scopedThreadKey,
-  scopeProjectRef,
-} from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { threadKey as shellThreadKey } from "@t3tools/client-runtime/state/entities";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  use,
   useEffect,
-  useEffectEvent,
   useRef,
   useState,
 } from "react";
 
-import {
-  ArrowRightLeftIcon,
-  MessageSquareIcon,
-  SquareSplitHorizontal,
-  SquareSplitVertical,
-  XIcon,
-} from "~/classicIcons";
 import { ComposerHandleContext } from "../composerHandleContext";
-import { useDiffPanelStore } from "../diffPanelStore";
 import { observeResize } from "../lib/observeResize";
-import type { SideChatParentPanel } from "../lib/sideChatPane";
 import { cn } from "../lib/utils";
-import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
-import { useAnyEnvironmentHiding, useProject, useQuietThreadShell } from "../state/entities";
+import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { environmentThreadShells, useEnvironmentThread } from "../state/threads";
-import { textDirection } from "../textDirection";
 import { useThreadPopout } from "../threadPopoutStore";
 import { isThreadRouteSnapshotAuthoritative, resolveThreadRouteRenderState } from "../threadRoutes";
 import {
@@ -44,45 +30,46 @@ import {
   useWorkspaceTabsStore,
   type WorkspaceSplit as Split,
 } from "../workspaceTabsStore";
+import type { ChatComposerHandle } from "./chat/ChatComposer";
 import ChatView from "./ChatView";
-import { BackgroundThreadContext } from "./chat/backgroundThread";
-import { ProjectFavicon } from "./ProjectFavicon";
-import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
+import { BackgroundThreadContext, SecondChatContext } from "./chat/backgroundThread";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { useOpenThreadFamily, useThreadLoadFailure } from "./ThreadRouteView";
-import { Button } from "./ui/button";
-import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 /** On the split's parent: the width the main chat's window-fixed controls must stay clear of. */
 export const SPLIT_WIDTH_PROPERTY = "--workspace-split-width";
-// A panel tab opened this soon after a press in the second chat was opened by that press.
-const PRESS_OPENS_PANEL_MS = 1500;
 
 /**
- * The second chat: the same chat as anywhere, composer included, embedded as a workflow step's
- * is. The side panel and the terminal drawer belong to the main chat, so whatever needs one
- * makes this chat the main one, which puts the other here.
+ * The second chat: the whole chat, with its own side panel, terminal drawer and thread details,
+ * as in a pop-out window. Both chats share this window, so only the one last used (`active`)
+ * takes its keys.
  */
 export function WorkspaceSplit({
   split,
-  makesRoom,
-  onMakeMain,
+  sideBySide,
+  active,
+  onActivate,
+  style,
 }: {
   readonly split: Split;
-  /** Set beside the main chat, but below it for now, since the side panel needs the width. */
-  readonly makesRoom: boolean;
-  readonly onMakeMain: () => void;
+  /** Also false when a side panel needs the width a split to the right would take. */
+  readonly sideBySide: boolean;
+  readonly active: boolean;
+  readonly onActivate: () => void;
+  readonly style: CSSProperties;
 }) {
   const gt = useGT();
   const threadRef = parseScopedThreadKey(split.threadKey);
   const [pane, setPane] = useState<HTMLElement | null>(null);
-  const sideBySide = split.direction === "right" && !makesRoom;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the pane, since the main chat's controls are fixed to the window's edge
+  const background = use(BackgroundThreadContext);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the pane, since each chat's controls are fixed to the window's edges
   useEffect(() => {
     const parent = pane?.parentElement;
     if (!pane || !parent) return;
-    const measure = () =>
+    const measure = () => {
       parent.style.setProperty(SPLIT_WIDTH_PROPERTY, sideBySide ? `${pane.offsetWidth}px` : "0px");
+      pane.style.setProperty("--workspace-controls-top", `${pane.getBoundingClientRect().top}px`);
+    };
     measure();
     const stop = observeResize(pane, measure);
     return () => {
@@ -96,98 +83,27 @@ export function WorkspaceSplit({
       ref={setPane}
       aria-label={gt`Second chat`}
       data-workspace-split={sideBySide ? "right" : "down"}
-      style={{ flexBasis: `${split.size}%` }}
+      style={{ ...style, flexBasis: `${split.size}%` }}
+      onPointerDownCapture={onActivate}
+      onFocusCapture={onActivate}
       className={cn(
-        "relative flex min-h-0 min-w-0 shrink-0 grow-0 flex-col border-border bg-background",
+        // Its header is not the window's title bar: the resize handle lies on it when stacked.
+        "relative flex min-h-0 min-w-0 shrink-0 grow-0 flex-col border-border bg-background [&_.drag-region]:[-webkit-app-region:no-drag]",
         sideBySide ? "border-s" : "border-t",
       )}
     >
       <SplitHandle size={split.size} sideBySide={sideBySide} />
-      <SplitHeader
-        threadRef={threadRef}
-        sideBySide={sideBySide}
-        makesRoom={makesRoom}
-        onMakeMain={onMakeMain}
-      />
-      <SplitChat threadRef={threadRef} onMakeMain={onMakeMain} />
+      <BackgroundThreadContext value={background || !active}>
+        <SecondChatContext value>
+          <SplitChat threadRef={threadRef} />
+        </SecondChatContext>
+      </BackgroundThreadContext>
     </section>
   );
 }
 
-function SplitHeader({
-  threadRef,
-  sideBySide,
-  makesRoom,
-  onMakeMain,
-}: {
-  readonly threadRef: ScopedThreadRef;
-  readonly sideBySide: boolean;
-  readonly makesRoom: boolean;
-  readonly onMakeMain: () => void;
-}) {
-  const gt = useGT();
-  const thread = useQuietThreadShell(threadRef);
-  const project = useProject(
-    thread === null ? null : scopeProjectRef(threadRef.environmentId, thread.projectId),
-  );
-  const title = thread?.title ?? "";
-  const changeSplit = useWorkspaceTabsStore((state) => state.changeSplit);
-  const closeSplit = useWorkspaceTabsStore((state) => state.closeSplit);
-  return (
-    <header className="flex h-10 shrink-0 items-center gap-0.5 ps-(--workspace-gutter-start) pe-2">
-      {project ? (
-        <ProjectFavicon project={project} className="size-4 shrink-0" />
-      ) : (
-        <MessageSquareIcon className="size-4 shrink-0" />
-      )}
-      <h2 className="min-w-0 flex-1 truncate ps-2 text-sm font-medium" dir={textDirection(title)}>
-        {title}
-      </h2>
-      <HeaderButton label={gt`Swap the two chats`} onClick={onMakeMain}>
-        <ArrowRightLeftIcon className={sideBySide ? undefined : "rotate-90"} />
-      </HeaderButton>
-      {makesRoom ? null : (
-        <HeaderButton
-          label={sideBySide ? gt`Move below` : gt`Move to the right`}
-          onClick={() => changeSplit({ direction: sideBySide ? "down" : "right" })}
-        >
-          {sideBySide ? <SquareSplitVertical /> : <SquareSplitHorizontal />}
-        </HeaderButton>
-      )}
-      <HeaderButton label={gt`Close split`} onClick={closeSplit}>
-        <XIcon />
-      </HeaderButton>
-    </header>
-  );
-}
-
-function HeaderButton({
-  label,
-  onClick,
-  children,
-}: {
-  readonly label: string;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <SharedTooltipTrigger
-      side="bottom"
-      render={<Button aria-label={label} size="icon-sm" variant="ghost-muted" onClick={onClick} />}
-      label={label}
-    >
-      {children}
-    </SharedTooltipTrigger>
-  );
-}
-
-function SplitChat({
-  threadRef,
-  onMakeMain,
-}: {
-  readonly threadRef: ScopedThreadRef;
-  readonly onMakeMain: () => void;
-}) {
+function SplitChat({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+  const composerRef = useRef<ChatComposerHandle | null>(null);
   const key = scopedThreadKey(threadRef);
   const shell = useQuietThreadShell(threadRef);
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(
@@ -227,82 +143,37 @@ function SplitChat({
     useWorkspaceTabsStore.getState().closeSplit();
   }, [key, renderState]);
 
-  const terminal = useThreadTerminalActions(threadRef);
-  const panel: SideChatParentPanel = {
-    hostRef: threadRef,
-    openToolDiff: (target) => {
-      useDiffPanelStore.getState().selectToolCall(threadRef, target);
-      useRightPanelStore.getState().open(threadRef, "diff");
-      onMakeMain();
-    },
-    runShellCommand: (command) => {
-      const launched = terminal.launchTerminal({
-        place: (terminalId) => useRightPanelStore.getState().openTerminal(threadRef, terminalId),
-      });
-      if (launched === null) return;
-      void launched.result.then((opened) => {
-        if (opened._tag === "Success") {
-          void terminal.writeToTerminal(launched.terminalId, `${command}\r`);
-        }
-      });
-      onMakeMain();
-    },
-  };
-
-  const pressedAt = useRef(Number.NEGATIVE_INFINITY);
-  const makeMain = useEffectEvent(onMakeMain);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the right panel store, where file, browser and subagent links open their tab
-  useEffect(() => {
-    pressedAt.current = Number.NEGATIVE_INFINITY;
-    const ref = parseScopedThreadKey(key);
-    return useRightPanelStore.subscribe((state, before) => {
-      const panelNow = selectThreadRightPanelState(state.byThreadKey, ref);
-      if (
-        panelNow.isOpen &&
-        panelNow !== selectThreadRightPanelState(before.byThreadKey, ref) &&
-        performance.now() - pressedAt.current < PRESS_OPENS_PANEL_MS
-      ) {
-        makeMain();
-      }
-    });
-  }, [key]);
-
+  if (poppedOut) return <PoppedOutThreadState threadRef={threadRef} />;
+  if (hidden || (hiding && shell === null)) {
+    return (
+      <SplitNote>
+        <T>The tag filter hides this chat</T>
+      </SplitNote>
+    );
+  }
+  if (renderState === "unreachable") {
+    return (
+      <SplitNote>
+        <T>This thread is on an environment this app is not connected to.</T>
+      </SplitNote>
+    );
+  }
+  if (loadFailure !== null) {
+    return (
+      <SplitNote>
+        <T>Could not load this thread</T>
+      </SplitNote>
+    );
+  }
+  if (renderState !== "ready" && shell === null) return null;
   return (
-    // The attribute is how the embedded chat knows the keyboard is meant for it.
-    <div
-      data-side-chat-pane={threadRef.threadId}
-      className="flex min-h-0 flex-1 flex-col"
-      onPointerDownCapture={() => {
-        pressedAt.current = performance.now();
-      }}
-    >
-      {poppedOut ? (
-        <PoppedOutThreadState threadRef={threadRef} />
-      ) : hidden || (hiding && shell === null) ? (
-        <SplitNote>
-          <T>The tag filter hides this chat</T>
-        </SplitNote>
-      ) : renderState === "unreachable" ? (
-        <SplitNote>
-          <T>This thread is on an environment this app is not connected to.</T>
-        </SplitNote>
-      ) : loadFailure !== null ? (
-        <SplitNote>
-          <T>Could not load this thread</T>
-        </SplitNote>
-      ) : renderState === "ready" || shell !== null ? (
-        <BackgroundThreadContext value>
-          <ComposerHandleContext value={null}>
-            <ChatView
-              environmentId={threadRef.environmentId}
-              threadId={threadRef.threadId}
-              routeKind="server"
-              embedded={panel}
-            />
-          </ComposerHandleContext>
-        </BackgroundThreadContext>
-      ) : null}
-    </div>
+    <ComposerHandleContext value={composerRef}>
+      <ChatView
+        environmentId={threadRef.environmentId}
+        threadId={threadRef.threadId}
+        routeKind="server"
+      />
+    </ComposerHandleContext>
   );
 }
 
@@ -362,7 +233,7 @@ function SplitHandle({
       onDoubleClick={() => changeSplit({ size: 50 })}
       onKeyDown={onKeyDown}
       className={cn(
-        "absolute z-20 touch-none outline-none select-none hover:bg-border focus-visible:bg-ring active:bg-ring",
+        "absolute z-60 touch-none outline-none select-none hover:bg-border focus-visible:bg-ring active:bg-ring",
         sideBySide
           ? "inset-y-0 start-0 w-1 cursor-col-resize"
           : "inset-x-0 top-0 h-1 cursor-row-resize",
