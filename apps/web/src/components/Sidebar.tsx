@@ -324,6 +324,7 @@ import {
 import { useComposerHandleContext } from "../composerHandleContext";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { leavePanelTab } from "../workspaceTabsStore";
 import {
   activeSearchResultIndex,
   createSearchHighlight,
@@ -2216,6 +2217,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (!terminalOpen) composerRef?.current?.focusAtEnd();
       }
     }
+    leavePanelTab(threadKey);
     navigateToThread(threadRef);
     if (routeThreadKey !== threadKey) return;
     const doc = event.currentTarget.ownerDocument;

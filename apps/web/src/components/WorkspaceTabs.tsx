@@ -1,0 +1,630 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  parseScopedThreadKey,
+  scopedThreadKey,
+  scopeProjectRef,
+} from "@t3tools/client-runtime/environment";
+import { threadKey as shellThreadKey } from "@t3tools/client-runtime/state/entities";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
+import { useNavigate } from "@tanstack/react-router";
+import { T, useGT, useMessages } from "gt-react";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
+
+import {
+  FileDiff,
+  Files,
+  Globe2,
+  MessageSquareIcon,
+  Plus,
+  Smartphone,
+  TerminalSquare,
+} from "~/classicIcons";
+import { useComposerDraftStore } from "../composerDraftStore";
+import { isElectron } from "../env";
+import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
+import { startNewThreadFromContext } from "../lib/chatThreadActions";
+import { focusTerminal } from "../lib/terminalFocus";
+import { cn } from "../lib/utils";
+import { useThreadPreviewState } from "../previewStateStore";
+import {
+  type RightPanelSurface,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../rightPanelStore";
+import {
+  readThreadShell,
+  useAnyEnvironmentHiding,
+  useProject,
+  useQuietThreadShell,
+} from "../state/entities";
+import { useKnownTerminalSessions } from "../state/terminalSessions";
+import { environmentThreadShells } from "../state/threads";
+import { buildThreadRouteParams, type ThreadRouteTarget } from "../threadRoutes";
+import { useUiStateStore } from "../uiStateStore";
+import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
+import {
+  enterPanelTab,
+  leavePanelTab,
+  panelTabId,
+  shownPanelTab,
+  chatTabId,
+  useWorkspaceTabsStore,
+  type WorkspaceTab,
+} from "../workspaceTabsStore";
+import { ProjectFavicon } from "./ProjectFavicon";
+import { surfaceTitle } from "./RightPanelTabs";
+import { resolveSidebarThreadStatus, TopStatusIcon } from "./sidebar/SidebarThreadRow";
+import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
+import { Button } from "./ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "./ui/menu";
+import { PanelTabCloseButton } from "./ui/panel-tab-close-button";
+import { ScrollArea } from "./ui/scroll-area";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { useSidebarMobile } from "./ui/sidebar";
+
+/** The kinds a workspace tab can show; the rest belong beside their chat. */
+const SURFACE_ICONS = {
+  terminal: TerminalSquare,
+  preview: Globe2,
+  diff: FileDiff,
+  files: Files,
+  file: Files,
+  device: Smartphone,
+} as const;
+type TabSurface = Extract<RightPanelSurface, { kind: keyof typeof SURFACE_ICONS }>;
+const isTabSurface = (surface: RightPanelSurface): surface is TabSurface =>
+  surface.kind in SURFACE_ICONS;
+
+const EMPTY_SURFACES: readonly RightPanelSurface[] = [];
+
+// The strip is the window's title bar, so its tabs sit level with the native window buttons and
+// the sidebar's controls. The thread's own header follows below it.
+const STRIP_HEIGHT = "calc(var(--workspace-topbar-height) / 2 + 1.125rem)";
+const CONTENT_STYLE = {
+  "--workspace-topbar-height": "40px",
+  "--workspace-controls-top": "calc(env(titlebar-area-y, 0px) + var(--workspace-tabs-height))",
+  "--workspace-titlebar-content-left": "var(--workspace-gutter-start)",
+  "--workspace-native-controls-inset": "0px",
+} as CSSProperties;
+
+const scrollIntoView = (node: HTMLElement | null) =>
+  node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
+function useThreadSurfaces(ref: ScopedThreadRef | null) {
+  return useRightPanelStore((state) =>
+    ref === null ? EMPTY_SURFACES : selectThreadRightPanelState(state.byThreadKey, ref).surfaces,
+  );
+}
+
+/** Names a thread's panel surfaces the way its panel does. */
+function useSurfaceTitles(ref: ScopedThreadRef | null) {
+  const m = useMessages();
+  const sessions = useThreadPreviewState(ref).sessions;
+  const terminals = useKnownTerminalSessions({
+    environmentId: ref?.environmentId ?? null,
+    threadId: ref?.threadId ?? null,
+  });
+  const labels = new Map(
+    (terminals ?? []).map((session) => [
+      session.target.terminalId,
+      resolveTerminalSessionLabel(session.target.terminalId, session.state.summary, m),
+    ]),
+  );
+  return {
+    labels,
+    titleOf: (surface: RightPanelSurface) => surfaceTitle(surface, sessions, labels, m),
+  };
+}
+
+/**
+ * Chats, and panel tabs such as terminals, as tabs over the thread. A tab only points: each click
+ * shows its thread in the one ChatView, and a panel tab fills the workspace with that thread's
+ * panel, so nothing runs or renders twice.
+ */
+export function WorkspaceTabs({
+  target,
+  children,
+}: {
+  readonly target: ThreadRouteTarget;
+  readonly children: ReactNode;
+}) {
+  const { isMobile } = useSidebarMobile();
+  const draftId = target.kind === "draft" ? target.draftId : null;
+  const draftKey = useComposerDraftStore((store) => {
+    if (draftId === null) return null;
+    const draft = store.getDraftSession(draftId) ?? store.getPromotedDraftRedirect(draftId);
+    return draft === null ? null : scopedThreadKey(draft);
+  });
+  const threadKey = target.kind === "server" ? scopedThreadKey(target.threadRef) : draftKey;
+  const panelTabShown = usePanelTabShown(threadKey) !== null;
+  const shown = !isMobile && threadKey !== null;
+  return (
+    <div
+      className={shown ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"}
+      style={shown ? ({ "--workspace-tabs-height": STRIP_HEIGHT } as CSSProperties) : undefined}
+    >
+      {shown ? <WorkspaceTabStrip threadKey={threadKey} draft={target.kind === "draft"} /> : null}
+      <div
+        style={shown ? CONTENT_STYLE : undefined}
+        className={cn(
+          shown ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents",
+          // A panel tab has its own tab here, so the panel's tab row and controls would repeat it.
+          shown &&
+            panelTabShown &&
+            "[&_[data-right-panel-tabbar]]:hidden [&_[data-workspace-titlebar-controls]]:hidden",
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function usePanelTabShown(threadKey: string | null) {
+  const view = useWorkspaceTabsStore((state) => state.panelView);
+  return useRightPanelStore((state) => {
+    const ref = threadKey === null ? null : parseScopedThreadKey(threadKey);
+    return ref === null
+      ? null
+      : shownPanelTab(view, threadKey!, selectThreadRightPanelState(state.byThreadKey, ref));
+  });
+}
+
+function WorkspaceTabStrip({
+  threadKey,
+  draft,
+}: {
+  readonly threadKey: string;
+  readonly draft: boolean;
+}) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const tabs = useWorkspaceTabsStore((state) => state.tabs);
+  const shownSurface = usePanelTabShown(threadKey);
+  const activeId =
+    shownSurface === null ? chatTabId(threadKey) : panelTabId(threadKey, shownSurface);
+  const title = useQuietThreadShell(parseScopedThreadKey(threadKey))?.title ?? "";
+  const gone = useGoneTabIds(tabs, activeId);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records what the route shows in the persisted tab store
+  useEffect(() => {
+    if (shownSurface !== null) return;
+    useWorkspaceTabsStore.getState().showChat({ threadKey, draft, title });
+  }, [draft, shownSurface, threadKey, title]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the thread the route left its panel back, in the right panel's external store
+  useEffect(() => {
+    const view = useWorkspaceTabsStore.getState().panelView;
+    if (view !== null && view.threadKey !== threadKey) leavePanelTab();
+  }, [threadKey]);
+  const dropGone = useEffectEvent(() => {
+    const view = useWorkspaceTabsStore.getState().panelView;
+    if (view !== null && gone.includes(panelTabId(view.threadKey, view.surfaceId))) leavePanelTab();
+    useWorkspaceTabsStore.getState().closeTabs(gone);
+  });
+  const goneKey = gone.join("\n");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops tabs from the persisted tab store once their draft or panel tab no longer exists
+  useEffect(() => {
+    if (goneKey !== "") dropGone();
+  }, [goneKey]);
+
+  const showThread = (key: string) => {
+    const ref = parseScopedThreadKey(key);
+    if (ref === null || key === threadKey) return;
+    const draftId =
+      readThreadShell(ref) === null ? useComposerDraftStore.getState().getDraftIdByRef(ref) : null;
+    void (draftId === null
+      ? navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) })
+      : navigate({ to: "/draft/$draftId", params: { draftId } }));
+  };
+  const activate = (tab: WorkspaceTab) => {
+    if (tab.id === activeId) return;
+    if (tab.kind === "chat") {
+      leavePanelTab(tab.threadKey);
+    } else {
+      const ref = parseScopedThreadKey(tab.threadKey);
+      if (ref === null) return;
+      enterPanelTab(ref, tab.surfaceId);
+      const surface = selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        ref,
+      ).surfaces.find((entry) => entry.id === tab.surfaceId);
+      if (surface?.kind === "terminal") focusTerminal(ref, surface.activeTerminalId);
+    }
+    showThread(tab.threadKey);
+  };
+  const closeChats = (closing: readonly WorkspaceTab[]) => {
+    const ids = closing.map((tab) => tab.id);
+    const index = tabs.findIndex((tab) => tab.id === activeId);
+    const stays = (tab: WorkspaceTab) => !ids.includes(tab.id);
+    useWorkspaceTabsStore.getState().closeTabs(ids);
+    if (!ids.includes(activeId)) return;
+    const next = tabs.slice(index + 1).find(stays) ?? tabs.slice(0, index).findLast(stays);
+    if (next) activate(next);
+    else void navigate({ to: "/" });
+  };
+
+  return (
+    <nav
+      aria-label={gt`Open tabs`}
+      data-workspace-tabs=""
+      className={cn(
+        "relative z-10 flex h-(--workspace-tabs-height) shrink-0 items-end bg-background pr-2 pb-1 pl-2",
+        isElectron && "drag-region pr-3 wco:pr-(--workspace-native-controls-inset)",
+        COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+      )}
+    >
+      <ScrollArea
+        radius="none"
+        hideScrollbars
+        scrollFade
+        className="h-7 w-auto min-w-0"
+        data-drag-region-clipped-no-drag=""
+      >
+        <div className="flex h-7 w-max items-center gap-1">
+          {tabs.map((tab, index) =>
+            gone.includes(tab.id) ? null : tab.kind === "chat" ? (
+              <ChatTab
+                key={tab.id}
+                tab={tab}
+                active={tab.id === activeId}
+                onActivate={() => activate(tab)}
+                onClose={() => closeChats([tab])}
+                onCloseOthers={() =>
+                  closeChats(tabs.filter((entry) => entry.kind === "chat" && entry !== tab))
+                }
+                onCloseToRight={() =>
+                  closeChats(tabs.slice(index + 1).filter((entry) => entry.kind === "chat"))
+                }
+              />
+            ) : (
+              <PanelTab
+                key={tab.id}
+                tab={tab}
+                active={tab.id === activeId}
+                onActivate={() => activate(tab)}
+              />
+            ),
+          )}
+        </div>
+      </ScrollArea>
+      <AddTabMenu threadKey={threadKey} tabs={tabs} onShowChat={() => leavePanelTab(threadKey)} />
+    </nav>
+  );
+}
+
+/** Tabs whose draft was discarded or whose panel tab closed. */
+function useGoneTabIds(tabs: readonly WorkspaceTab[], activeId: string): readonly string[] {
+  const panels = useRightPanelStore((state) => state.byThreadKey);
+  const drafts = useComposerDraftStore((state) => state.draftThreadsByThreadKey);
+  return tabs.flatMap((tab) => {
+    const ref = parseScopedThreadKey(tab.threadKey);
+    if (ref === null) return [tab.id];
+    if (tab.kind === "panel") {
+      const { surfaces } = selectThreadRightPanelState(panels, ref);
+      return surfaces.some((surface) => surface.id === tab.surfaceId) ? [] : [tab.id];
+    }
+    if (!tab.draft || tab.id === activeId || readThreadShell(ref) !== null) return [];
+    const draftExists = Object.values(drafts).some(
+      (entry) => entry.environmentId === ref.environmentId && entry.threadId === ref.threadId,
+    );
+    return draftExists ? [] : [tab.id];
+  });
+}
+
+function ChatTab({
+  tab,
+  active,
+  onActivate,
+  onClose,
+  onCloseOthers,
+  onCloseToRight,
+}: {
+  readonly tab: Extract<WorkspaceTab, { kind: "chat" }>;
+  readonly active: boolean;
+  readonly onActivate: () => void;
+  readonly onClose: () => void;
+  readonly onCloseOthers: () => void;
+  readonly onCloseToRight: () => void;
+}) {
+  const gt = useGT();
+  const ref = parseScopedThreadKey(tab.threadKey)!;
+  const thread = useQuietThreadShell(ref);
+  const draft = useComposerDraftStore((store) => store.getDraftThreadByRef(ref));
+  const projectId = thread?.projectId ?? draft?.projectId ?? null;
+  const project = useProject(
+    projectId === null ? null : scopeProjectRef(ref.environmentId, projectId),
+  );
+  const visitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[tab.threadKey]);
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const hidingAnywhere = useAnyEnvironmentHiding();
+  // The tag filter must not leak a title it hides, nor one it cannot judge.
+  if (!active && (hiddenKeys.has(shellThreadKey(ref)) || (hidingAnywhere && !thread && !draft)))
+    return null;
+
+  const status =
+    thread === null
+      ? null
+      : resolveSidebarThreadStatus(thread, visitedAt ?? thread.lastVisitedAt ?? undefined, null, gt)
+          .topStatus;
+  const title = thread?.title ?? (tab.title || gt`New thread`);
+  return (
+    <TabFrame
+      title={title}
+      state={status?.label}
+      active={active}
+      onActivate={onActivate}
+      onClose={onClose}
+      icon={
+        status ? (
+          <TopStatusIcon icon={status.icon} className={cn("size-3.5", status.className)} />
+        ) : project ? (
+          <ProjectFavicon project={project} className="size-3.5 shrink-0" />
+        ) : (
+          <MessageSquareIcon className="size-3.5 shrink-0" />
+        )
+      }
+      menu={
+        <>
+          <MenuItem onClick={onClose}>
+            <T>Close tab</T>
+          </MenuItem>
+          <MenuItem onClick={onCloseOthers}>
+            <T>Close other chats</T>
+          </MenuItem>
+          <MenuItem onClick={onCloseToRight}>
+            <T>Close chats to the right</T>
+          </MenuItem>
+        </>
+      }
+    />
+  );
+}
+
+function PanelTab({
+  tab,
+  active,
+  onActivate,
+}: {
+  readonly tab: Extract<WorkspaceTab, { kind: "panel" }>;
+  readonly active: boolean;
+  readonly onActivate: () => void;
+}) {
+  const ref = parseScopedThreadKey(tab.threadKey)!;
+  const { labels, titleOf } = useSurfaceTitles(ref);
+  const { closeSurface } = useRightPanelSurfaceClose({
+    threadRef: ref,
+    terminalLabelsById: labels,
+  });
+  const surface = useThreadSurfaces(ref).find((entry) => entry.id === tab.surfaceId);
+  const thread = useQuietThreadShell(ref);
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  if (!surface || !isTabSurface(surface)) return null;
+  if (!active && hiddenKeys.has(shellThreadKey(ref))) return null;
+  const Icon = SURFACE_ICONS[surface.kind];
+  const moveToSidePanel = () => {
+    useWorkspaceTabsStore.getState().closeTabs([tab.id]);
+    if (!active) return;
+    useWorkspaceTabsStore.setState({ panelView: null });
+    useRightPanelStore.getState().setMaximized(ref, false);
+  };
+  return (
+    <TabFrame
+      title={titleOf(surface)}
+      state={undefined}
+      detail={thread?.title}
+      active={active}
+      onActivate={onActivate}
+      onClose={() => closeSurface(surface)}
+      icon={<Icon className="size-3.5 shrink-0" />}
+      menu={
+        <>
+          <MenuItem onClick={moveToSidePanel}>
+            <T>Move to side panel</T>
+          </MenuItem>
+          <MenuItem onClick={() => closeSurface(surface)}>
+            <T>Close tab</T>
+          </MenuItem>
+        </>
+      }
+    />
+  );
+}
+
+function TabFrame({
+  title,
+  state,
+  detail,
+  active,
+  icon,
+  menu,
+  onActivate,
+  onClose,
+}: {
+  readonly title: string;
+  /** What the icon says, for a screen reader. */
+  readonly state: string | undefined;
+  /** The chat a panel tab belongs to. */
+  readonly detail?: string | undefined;
+  readonly active: boolean;
+  readonly icon: ReactNode;
+  readonly menu: ReactNode;
+  readonly onActivate: () => void;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = (event: MouseEvent<HTMLDivElement>) => {
+    // React bubbles events from the portaled menu here; only the tab's own DOM counts.
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    event.preventDefault();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    // The keyboard menu key reports no pointer position.
+    setMenuPoint(
+      event.clientX === 0 && event.clientY === 0
+        ? { x: bounds.left, y: bounds.bottom }
+        : { x: event.clientX, y: event.clientY },
+    );
+    setMenuOpen(true);
+  };
+  return (
+    <div
+      ref={active ? scrollIntoView : undefined}
+      data-active-workspace-tab={active}
+      className={cn(
+        "group/tab relative isolate flex h-7 max-w-48 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-2.5 pl-1.5 text-xs",
+        active
+          ? "bg-accent text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid"
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+      )}
+      onMouseDown={(event) => {
+        if (event.button === 1) event.preventDefault();
+      }}
+      onAuxClick={(event) => {
+        if (event.button !== 1 || !event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        onClose();
+      }}
+      onContextMenu={openMenu}
+    >
+      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={onClose}>
+        {icon}
+      </PanelTabCloseButton>
+      <SharedTooltipTrigger
+        side="bottom"
+        render={
+          <button
+            type="button"
+            aria-current={active ? "page" : undefined}
+            aria-label={state === undefined ? undefined : `${title}, ${state}`}
+            className="flex min-w-0 cursor-pointer items-center before:absolute before:inset-0 before:-z-10 before:rounded-md"
+            onClick={onActivate}
+          />
+        }
+        label={detail ? `${title} · ${detail}` : title}
+      >
+        <span className="truncate" dir="auto">
+          {title}
+        </span>
+      </SharedTooltipTrigger>
+      <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+        <MenuPopup
+          align="start"
+          sideOffset={0}
+          anchor={{
+            getBoundingClientRect: () => new DOMRect(menuPoint.x, menuPoint.y, 0, 0),
+          }}
+        >
+          {menu}
+        </MenuPopup>
+      </Menu>
+    </div>
+  );
+}
+
+function AddTabMenu({
+  threadKey,
+  tabs,
+  onShowChat,
+}: {
+  readonly threadKey: string;
+  readonly tabs: readonly WorkspaceTab[];
+  readonly onShowChat: () => void;
+}) {
+  const gt = useGT();
+  const ref = parseScopedThreadKey(threadKey);
+  const newThread = useHandleNewThread();
+  const { launchTerminal } = useThreadTerminalActions(ref);
+  const { titleOf } = useSurfaceTitles(ref);
+  const panelTabs = useThreadSurfaces(ref).filter(
+    (surface): surface is TabSurface =>
+      isTabSurface(surface) && !tabs.some((tab) => tab.id === panelTabId(threadKey, surface.id)),
+  );
+  const openChat = () => {
+    onShowChat();
+    void startNewThreadFromContext({
+      activeDraftThread: newThread.activeDraftThread,
+      activeThread: newThread.activeThread ?? undefined,
+      defaultProjectRef: newThread.defaultProjectRef,
+      handleNewThread: newThread.handleNewThread,
+    });
+  };
+  const openTerminal = () => {
+    if (ref === null) return;
+    const launched = launchTerminal({
+      place: (terminalId) =>
+        enterPanelTab(ref, `terminal:${terminalId}`, () =>
+          useRightPanelStore.getState().openTerminal(ref, terminalId),
+        ),
+    });
+    if (launched) focusTerminal(ref, launched.terminalId);
+  };
+  return (
+    <Menu>
+      <SharedTooltipTrigger
+        side="bottom"
+        render={
+          <MenuTrigger
+            render={
+              <Button
+                aria-label={gt`New tab`}
+                className="mb-0.5 ml-1 shrink-0 [-webkit-app-region:no-drag]"
+                size="icon-xs"
+                variant="ghost-muted"
+              />
+            }
+          />
+        }
+        label={gt`New tab`}
+      >
+        <Plus className="size-3.5" />
+      </SharedTooltipTrigger>
+      <MenuPopup align="start" side="bottom" sideOffset={6}>
+        <MenuItem onClick={openChat}>
+          <MessageSquareIcon />
+          <T>New chat</T>
+        </MenuItem>
+        <MenuItem onClick={openTerminal}>
+          <TerminalSquare />
+          <T>New terminal</T>
+        </MenuItem>
+        {panelTabs.length > 0 ? (
+          <>
+            <MenuSeparator />
+            <MenuGroup>
+              <MenuGroupLabel>
+                <T>From the side panel</T>
+              </MenuGroupLabel>
+              {panelTabs.map((surface) => {
+                const Icon = SURFACE_ICONS[surface.kind];
+                return (
+                  <MenuItem key={surface.id} onClick={() => enterPanelTab(ref!, surface.id)}>
+                    <Icon />
+                    <span className="max-w-56 truncate">{titleOf(surface)}</span>
+                  </MenuItem>
+                );
+              })}
+            </MenuGroup>
+          </>
+        ) : null}
+      </MenuPopup>
+    </Menu>
+  );
+}

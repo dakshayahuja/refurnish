@@ -25,11 +25,13 @@ import {
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
+import { WorkspaceTabs } from "./WorkspaceTabs";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
+import { closeChatTab } from "../workspaceTabsStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -278,6 +280,7 @@ export function ThreadRouteView({
     if (renderState === "missing") {
       const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
       clearPendingFileDropsForThread(target.threadRef);
+      closeChatTab(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
       if (!background && !navigating) {
         void navigate({ to: "/", replace: true });
@@ -378,7 +381,9 @@ export function ThreadRouteView({
           with the parts of a browser preview that set their own visibility. */}
       <div className={overlay ? "invisible contents **:invisible!" : "contents"} inert={inert}>
         <BackgroundThreadContext value={background}>
-          <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+          <HiddenThreadContext value={background}>
+            <WorkspaceTabs target={target}>{view}</WorkspaceTabs>
+          </HiddenThreadContext>
         </BackgroundThreadContext>
         {background ? null : redirect}
       </div>

@@ -1,0 +1,226 @@
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+
+import { createMemoryStorage, resolveStorage } from "./lib/storage";
+import {
+  selectThreadRightPanelState,
+  type ThreadRightPanelState,
+  useRightPanelStore,
+} from "./rightPanelStore";
+
+/** Past this many chats, the one not used for longest gives up its tab. */
+export const MAX_CHAT_TABS = 12;
+
+export type WorkspaceTab =
+  | {
+      readonly id: string;
+      readonly kind: "chat";
+      readonly threadKey: string;
+      /** Not sent yet, so it leaves with its draft instead of naming a thread. */
+      readonly draft: boolean;
+      /** Shown while the thread's own title is not loaded. */
+      readonly title: string;
+    }
+  | {
+      readonly id: string;
+      readonly kind: "panel";
+      readonly threadKey: string;
+      readonly surfaceId: string;
+    };
+
+/** A thread's panel tab filling the workspace, and the panel to put back when it stops. */
+interface PanelView {
+  readonly threadKey: string;
+  readonly surfaceId: string;
+  readonly restore: {
+    readonly isOpen: boolean;
+    readonly maximized: boolean;
+    readonly surfaceId: string | null;
+  };
+}
+
+interface WorkspaceTabsState {
+  /** In strip order. */
+  readonly tabs: readonly WorkspaceTab[];
+  /** Tab ids, the latest shown last. */
+  readonly recentIds: readonly string[];
+  readonly panelView: PanelView | null;
+  readonly showChat: (chat: { threadKey: string; draft: boolean; title: string }) => void;
+  readonly closeTabs: (ids: readonly string[]) => void;
+}
+
+export const chatTabId = (threadKey: string) => `chat:${threadKey}`;
+export const panelTabId = (threadKey: string, surfaceId: string) =>
+  `panel:${threadKey}:${surfaceId}`;
+
+const touched = (recentIds: readonly string[], id: string) =>
+  recentIds.at(-1) === id ? recentIds : [...recentIds.filter((entry) => entry !== id), id];
+
+export function withChatTab(
+  state: Pick<WorkspaceTabsState, "tabs" | "recentIds">,
+  chat: { threadKey: string; draft: boolean; title: string },
+): Pick<WorkspaceTabsState, "tabs" | "recentIds"> {
+  const id = chatTabId(chat.threadKey);
+  const recentIds = touched(state.recentIds, id);
+  const current = state.tabs.find((tab) => tab.id === id);
+  if (current?.kind === "chat") {
+    const same = current.draft === chat.draft && current.title === chat.title;
+    return {
+      tabs: same
+        ? state.tabs
+        : state.tabs.map((tab) => (tab === current ? { ...current, ...chat } : tab)),
+      recentIds,
+    };
+  }
+  const tabs = [...state.tabs, { id, kind: "chat" as const, ...chat }];
+  const chats = tabs.filter((tab) => tab.kind === "chat");
+  if (chats.length <= MAX_CHAT_TABS) return { tabs, recentIds };
+  const oldest = chats.toSorted((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id))[0]!;
+  return {
+    tabs: tabs.filter((tab) => tab !== oldest),
+    recentIds: recentIds.filter((entry) => entry !== oldest.id),
+  };
+}
+
+function restoredTab(value: unknown): WorkspaceTab[] {
+  const tab = value as Partial<Record<string, unknown>> | null;
+  if (typeof tab?.threadKey !== "string" || parseScopedThreadKey(tab.threadKey) === null) return [];
+  const { threadKey } = tab;
+  if (tab.kind === "chat") {
+    return [
+      {
+        id: chatTabId(threadKey),
+        kind: "chat",
+        threadKey,
+        draft: tab.draft === true,
+        title: typeof tab.title === "string" ? tab.title : "",
+      },
+    ];
+  }
+  if (tab.kind !== "panel" || typeof tab.surfaceId !== "string") return [];
+  const { surfaceId } = tab;
+  return [{ id: panelTabId(threadKey, surfaceId), kind: "panel", threadKey, surfaceId }];
+}
+
+function restoredPanelView(value: unknown): PanelView | null {
+  const view = value as Partial<PanelView> | null;
+  if (typeof view?.threadKey !== "string" || typeof view.surfaceId !== "string") return null;
+  return {
+    threadKey: view.threadKey,
+    surfaceId: view.surfaceId,
+    restore: {
+      isOpen: view.restore?.isOpen === true,
+      maximized: view.restore?.maximized === true,
+      surfaceId: typeof view.restore?.surfaceId === "string" ? view.restore.surfaceId : null,
+    },
+  };
+}
+
+export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
+  persist(
+    (set) => ({
+      tabs: [],
+      recentIds: [],
+      panelView: null,
+      showChat: (chat) => set((state) => withChatTab(state, chat)),
+      closeTabs: (ids) =>
+        set((state) => ({
+          tabs: state.tabs.filter((tab) => !ids.includes(tab.id)),
+          recentIds: state.recentIds.filter((id) => !ids.includes(id)),
+        })),
+    }),
+    {
+      name: "classic:workspace-tabs",
+      storage: createJSONStorage(() =>
+        resolveStorage(typeof window === "undefined" ? createMemoryStorage() : window.localStorage),
+      ),
+      partialize: ({ tabs, recentIds, panelView }) => ({ tabs, recentIds, panelView }),
+      merge: (stored, current) => {
+        const saved = stored as Partial<Record<keyof WorkspaceTabsState, unknown>> | undefined;
+        const tabs = Array.isArray(saved?.tabs) ? saved.tabs.flatMap(restoredTab) : [];
+        return {
+          ...current,
+          tabs: [...new Map(tabs.map((tab) => [tab.id, tab])).values()],
+          recentIds: Array.isArray(saved?.recentIds)
+            ? saved.recentIds.filter((id): id is string => typeof id === "string")
+            : [],
+          panelView: restoredPanelView(saved?.panelView),
+        };
+      },
+    },
+  ),
+);
+
+/** The surface filling `panel`'s thread, when the user opened it as a workspace tab. */
+export function shownPanelTab(
+  view: PanelView | null,
+  threadKey: string,
+  panel: ThreadRightPanelState,
+): string | null {
+  return view?.threadKey === threadKey &&
+    panel.isOpen &&
+    panel.maximized === true &&
+    panel.activeSurfaceId === view.surfaceId
+    ? view.surfaceId
+    : null;
+}
+
+const panelOf = (ref: ScopedThreadRef) =>
+  selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
+
+/**
+ * Puts the panel back as it was before one of its tabs filled the workspace. With `threadKey`,
+ * only in that thread.
+ */
+export function leavePanelTab(threadKey?: string) {
+  const view = useWorkspaceTabsStore.getState().panelView;
+  if (view === null || (threadKey !== undefined && view.threadKey !== threadKey)) return;
+  useWorkspaceTabsStore.setState({ panelView: null });
+  const ref = parseScopedThreadKey(view.threadKey);
+  if (ref === null) return;
+  const panel = panelOf(ref);
+  // The user already gave the panel its normal size.
+  if (panel.maximized !== true) return;
+  const store = useRightPanelStore.getState();
+  store.setMaximized(ref, view.restore.maximized);
+  if (!panel.isOpen) return;
+  const { surfaceId } = view.restore;
+  if (view.restore.isOpen && panel.surfaces.some((surface) => surface.id === surfaceId)) {
+    store.activateSurface(ref, surfaceId!);
+  } else {
+    store.close(ref);
+  }
+}
+
+/** Fills the workspace with one of the thread's panel tabs. `open` adds it to the panel first. */
+export function enterPanelTab(ref: ScopedThreadRef, surfaceId: string, open?: () => void) {
+  const threadKey = scopedThreadKey(ref);
+  leavePanelTab();
+  const before = panelOf(ref);
+  open?.();
+  const store = useRightPanelStore.getState();
+  store.activateSurface(ref, surfaceId);
+  store.setMaximized(ref, true);
+  const id = panelTabId(threadKey, surfaceId);
+  useWorkspaceTabsStore.setState((state) => ({
+    tabs: state.tabs.some((tab) => tab.id === id)
+      ? state.tabs
+      : [...state.tabs, { id, kind: "panel", threadKey, surfaceId }],
+    recentIds: touched(state.recentIds, id),
+    panelView: {
+      threadKey,
+      surfaceId,
+      restore: {
+        isOpen: before.isOpen,
+        maximized: before.maximized === true,
+        surfaceId: before.activeSurfaceId,
+      },
+    },
+  }));
+}
+
+/** For a thread that is gone. */
+export const closeChatTab = (ref: ScopedThreadRef) =>
+  useWorkspaceTabsStore.getState().closeTabs([chatTabId(scopedThreadKey(ref))]);

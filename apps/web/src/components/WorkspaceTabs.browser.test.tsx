@@ -1,0 +1,215 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import type * as Context from "effect/Context";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+import { AppRoot } from "~/AppRoot";
+import "~/components/ChatView";
+import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { getRouter } from "~/router";
+import { useWorkspaceTabsStore } from "~/workspaceTabsStore";
+import {
+  CODEX_PROVIDER,
+  ENVIRONMENT_ID,
+  installFakeEnvironment,
+  threadWithHistory,
+  type FakeDriver,
+} from "../../test/fakeEnvironment";
+import { render } from "../../test/render";
+
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fakeEnvironment plugs in at the socket, as in the ChatView tests
+vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
+  const [actual, { fakeDriver }, Layer] = await Promise.all([
+    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+    import("../../test/fakeEnvironment"),
+    import("effect/Layer"),
+  ]);
+  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+});
+
+const nav = () => page.getByRole("navigation", { name: "Open tabs" });
+const tab = (name: string) => nav().getByRole("button", { name, exact: true });
+const tabNames = () =>
+  [...document.querySelectorAll("[data-workspace-tabs] [data-active-workspace-tab] .truncate")].map(
+    (element) => element.textContent,
+  );
+const activeTab = () =>
+  document.querySelector("[data-workspace-tabs] [aria-current]")?.textContent ?? null;
+const chatHidden = () =>
+  document.querySelector<HTMLElement>("[data-chat-column]")?.dataset.chatColumnMaximizedAway;
+const clickRow = (id: string) =>
+  userEvent.click(page.elementLocator(document.querySelector(`[data-thread-item$="${id}"]`)!));
+
+async function openApp({
+  path = `/${ENVIRONMENT_ID}/alpha`,
+  width = 1280,
+  saved = { tabs: [], recentIds: [], panelView: null },
+  panels = {},
+}: {
+  path?: string;
+  width?: number;
+  saved?: Partial<ReturnType<typeof useWorkspaceTabsStore.getState>>;
+  panels?: ReturnType<typeof useRightPanelStore.getState>["byThreadKey"];
+} = {}) {
+  useWorkspaceTabsStore.setState(saved);
+  useRightPanelStore.setState({ byThreadKey: panels });
+  await page.viewport(width, 800);
+  const environment = installFakeEnvironment(
+    ["alpha", "beta", "gamma"].map((name) => threadWithHistory(name, 1)),
+    {
+      acceptCommands: true,
+      providers: [
+        {
+          ...CODEX_PROVIDER,
+          usageLimits: {
+            checkedAt: "2026-01-01T00:00:00.000Z",
+            windows: [
+              {
+                id: "session",
+                kind: "session",
+                label: "Session",
+                usedPercent: 100,
+                windowDurationMins: 300,
+                resetsAt: "2099-01-01T00:00:00.000Z",
+              },
+            ],
+          },
+        },
+      ],
+    },
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    confirmTerminalClose: false,
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  const app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByTestId("composer-editor")).toBeInTheDocument();
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeInTheDocument();
+  return {
+    router,
+    [Symbol.asyncDispose]: async () => {
+      await app[Symbol.asyncDispose]();
+      environment[Symbol.dispose]();
+    },
+  };
+}
+
+async function newTerminal() {
+  await userEvent.click(nav().getByRole("button", { name: "New tab" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "New terminal" }));
+  await expect.poll(activeTab).toBe("Terminal 1");
+}
+
+it("opens each chat in its own tab, switches between them, and closes to a neighbour", async () => {
+  await using app = await openApp();
+  await expect.poll(tabNames).toEqual(["Thread alpha"]);
+  await clickRow("beta");
+  await clickRow("gamma");
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
+
+  await userEvent.click(tab("Thread beta"));
+  await expect.poll(activeTab).toBe("Thread beta");
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/beta`);
+
+  await userEvent.click(nav().getByRole("button", { name: "Close Thread beta" }));
+  await expect.poll(activeTab).toBe("Thread gamma");
+  expect(tabNames()).toEqual(["Thread alpha", "Thread gamma"]);
+  // The thread itself stays.
+  expect(document.querySelector('[data-thread-item$="beta"]')).not.toBeNull();
+
+  // Closing the last tab leaves a new chat, not a dead page.
+  await userEvent.click(nav().getByRole("button", { name: "Close Thread alpha" }));
+  await userEvent.click(nav().getByRole("button", { name: "Close Thread gamma" }));
+  await expect.poll(tabNames).toEqual(["New thread"]);
+});
+
+it("shows a terminal as a tab of its own and gives the chat back", async () => {
+  await using app = await openApp();
+  await newTerminal();
+  expect(chatHidden()).toBe("true");
+  expect(document.querySelector("[data-right-panel-tabbar]")!.checkVisibility()).toBe(false);
+
+  // From another chat straight to the terminal, and back by the tab.
+  await clickRow("beta");
+  await expect.poll(activeTab).toBe("Thread beta");
+  await expect.poll(chatHidden).toBe("false");
+  await userEvent.click(tab("Terminal 1"));
+  await expect.poll(activeTab).toBe("Terminal 1");
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/alpha`);
+  await userEvent.click(tab("Thread alpha"));
+  await expect.poll(activeTab).toBe("Thread alpha");
+  await expect.poll(chatHidden).toBe("false");
+
+  // The thread's sidebar row shows its chat, also while its terminal fills the workspace.
+  await userEvent.click(tab("Terminal 1"));
+  await expect.poll(chatHidden).toBe("true");
+  await clickRow("alpha");
+  await expect.poll(chatHidden).toBe("false");
+
+  await userEvent.click(tab("Terminal 1"));
+  await expect.poll(activeTab).toBe("Terminal 1");
+  await userEvent.click(nav().getByRole("button", { name: "Close Terminal 1" }));
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta"]);
+  await expect.poll(activeTab).toBe("Thread alpha");
+  await expect.poll(chatHidden).toBe("false");
+});
+
+it("moves a terminal tab beside its chat, and a side panel tab up", async () => {
+  // The terminal the test before closed keeps its number in its own thread.
+  await using _app = await openApp({ path: `/${ENVIRONMENT_ID}/gamma` });
+  await newTerminal();
+  await userEvent.click(tab("Terminal 1"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Move to side panel" }));
+  await expect.poll(tabNames).toEqual(["Thread gamma"]);
+  expect(chatHidden()).toBe("false");
+  expect(document.querySelector("[data-right-panel-tabbar]")!.checkVisibility()).toBe(true);
+
+  await userEvent.click(nav().getByRole("button", { name: "New tab" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Terminal 1" }));
+  await expect.poll(activeTab).toBe("Terminal 1");
+  expect(chatHidden()).toBe("true");
+});
+
+it("reopens the same tabs after a reload", async () => {
+  let stored = "";
+  {
+    await using _app = await openApp();
+    await clickRow("beta");
+    await newTerminal();
+    stored = localStorage.getItem("classic:workspace-tabs")!;
+  }
+  useWorkspaceTabsStore.setState({ tabs: [], recentIds: [], panelView: null });
+  // What a reload reads back.
+  const { byThreadKey: panels } = useRightPanelStore.getState();
+  localStorage.setItem("classic:workspace-tabs", stored);
+  await useWorkspaceTabsStore.persist.rehydrate();
+  const { tabs, recentIds, panelView } = useWorkspaceTabsStore.getState();
+  await using _app = await openApp({
+    path: `/${ENVIRONMENT_ID}/beta`,
+    saved: { tabs, recentIds, panelView },
+    panels,
+  });
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta", "Terminal 1"]);
+  await expect.poll(activeTab).toBe("Terminal 1");
+  await userEvent.click(tab("Thread beta"));
+  await expect.poll(chatHidden).toBe("false");
+});
+
+it("has no tabs on a phone-sized window", async () => {
+  await using _app = await openApp({ width: 390 });
+  expect(document.querySelector("[data-workspace-tabs]")).toBeNull();
+});
+
+it("shows the limits under the thread list instead of a warning", async () => {
+  await using _app = await openApp();
+  await expect
+    .element(page.getByRole("link", { name: /^Codex Session: 0% left\. Resets in / }))
+    .toBeVisible();
+  expect(document.querySelector("[data-sidebar-notices]")).toBeNull();
+});
