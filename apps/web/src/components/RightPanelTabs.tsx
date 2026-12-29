@@ -115,7 +115,7 @@ import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { preventThumbButtonFocus, takeThumbButtonNavigation } from "./preview/thumbButtons";
-import { BackgroundThreadContext } from "./chat/backgroundThread";
+import { BackgroundThreadContext, CloseChatTabContext } from "./chat/backgroundThread";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
@@ -1437,10 +1437,14 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
 
   if (!canAddSurface && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
 
+  // Where chats have tabs, the key opens a tab there instead.
+  const keyOpensTab = use(CloseChatTabContext) !== null;
   // The panel is open whenever this button shows, so the label resolves the binding as open.
-  const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
-    context: { rightPanelOpen: true, terminalFocus: false },
-  });
+  const addSurfaceShortcutLabel = keyOpensTab
+    ? null
+    : shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
+        context: { rightPanelOpen: true, terminalFocus: false },
+      });
 
   // The panel's own window: a thread pop-out's panel must not take the main window's keys.
   const view = useOwnerWindow();
@@ -1471,7 +1475,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open and can add a surface
   useEffect(() => {
-    if (props.open === false || !canAddSurface || backgroundThread) return;
+    if (props.open === false || !canAddSurface || backgroundThread || keyOpensTab) return;
     view.document.addEventListener("keydown", onNewSurfaceKeyDown, true);
     // The browser page that forwards the action is in the main window.
     const unsubscribe =
@@ -1480,7 +1484,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       view.document.removeEventListener("keydown", onNewSurfaceKeyDown, true);
       unsubscribe?.();
     };
-  }, [props.open, canAddSurface, backgroundThread, view]);
+  }, [props.open, canAddSurface, backgroundThread, keyOpensTab, view]);
 
   const handleAddSurfaceMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const action = surfaceShortcutActionForKey(addSurfaceActions, event.nativeEvent);

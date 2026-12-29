@@ -7,6 +7,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
+import { isMacPlatform } from "~/lib/utils";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -413,6 +414,31 @@ it("closes the chat last used with the keyboard and brings it back", async () =>
   await expect.poll(secondTitle).toBeNull();
   expect(tabNames()).toEqual(["Thread alpha", "Thread beta"]);
   expect(activeTab()).toBe("Thread beta");
+});
+
+it("opens the new tab menu with the keyboard, also with a side panel open and from a terminal", async () => {
+  await using _app = await openApp();
+  const composer = page.getByTestId("composer-editor");
+  const menuItem = page.getByRole("menuitem", { name: "New terminal" });
+  await userEvent.click(composer);
+  await userEvent.keyboard("{ControlOrMeta>}d{/ControlOrMeta}");
+  await expect.poll(() => document.querySelector("[data-right-panel-tabbar]")).not.toBeNull();
+  await userEvent.click(composer);
+  await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
+  await expect.element(page.getByRole("menuitem", { name: "New chat" })).toHaveFocus();
+  // Dismissed, it leaves the keys where they were.
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menuItem).not.toBeInTheDocument();
+  await expect.element(composer).toHaveFocus();
+
+  await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
+  await userEvent.click(menuItem);
+  await expect.poll(activeTab).toMatch(/^Terminal/);
+  await expect.poll(() => document.activeElement?.closest("[data-terminal-owner]")).toBeTruthy();
+  // Elsewhere the key is Control+T, which belongs to the shell.
+  if (!isMacPlatform(navigator.platform)) return;
+  await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
+  await expect.element(menuItem).toBeVisible();
 });
 
 it("goes to a tab by its number, also from a terminal and a second chat", async () => {

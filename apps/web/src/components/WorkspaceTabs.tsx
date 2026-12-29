@@ -113,6 +113,7 @@ import { PanelTabCloseButton } from "./ui/panel-tab-close-button";
 import { ScrollArea } from "./ui/scroll-area";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { useSidebarMobile } from "./ui/sidebar";
+import { useNewTabKey } from "./newTabKey";
 import { SplitDropArea } from "./SplitDropArea";
 import { TabDropSpot } from "./TabDropSpot";
 import { TabNumbersContext, useTabJumpKeys } from "./tabJumpKeys";
@@ -968,10 +969,28 @@ function AddTabMenu({
     });
     if (launched) focusTerminal(ref, launched.terminalId);
   };
+  const [open, setOpen] = useState(false);
+  const returnFocus = useRef<Element | null>(null);
+  const focusOnOpen = (item: HTMLElement | null) => {
+    // A redraw while the menu is in use leaves the item reached with the arrows alone.
+    if (returnFocus.current && !item?.closest('[role="menu"]')?.contains(document.activeElement))
+      item?.focus();
+  };
+  const shortcut = useNewTabKey(() => {
+    returnFocus.current = document.activeElement;
+    setOpen(true);
+  });
   return (
-    <Menu>
+    <Menu
+      open={open}
+      onOpenChange={(next, { reason }) => {
+        if (next || reason !== "escape-key") returnFocus.current = null;
+        setOpen(next);
+      }}
+    >
       <SharedTooltipTrigger
         side="bottom"
+        disabled={open}
         render={
           <MenuTrigger
             render={
@@ -984,12 +1003,21 @@ function AddTabMenu({
             }
           />
         }
-        label={gt`New tab`}
+        label={shortcut ? gt`New tab (${{ shortcut }})` : gt`New tab`}
       >
         <Plus className="size-3.5" />
       </SharedTooltipTrigger>
-      <MenuPopup align="start" side="bottom" sideOffset={6}>
-        <MenuItem onClick={openChat}>
+      <MenuPopup
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        // Opened with the key and dismissed, the menu gives the keys back to where they were.
+        finalFocus={() =>
+          returnFocus.current instanceof HTMLElement ? returnFocus.current : undefined
+        }
+      >
+        {/* Opened with the key, the menu starts on its first item, so Enter opens a chat. */}
+        <MenuItem ref={focusOnOpen} onClick={openChat}>
           <MessageSquareIcon />
           <T>New chat</T>
         </MenuItem>

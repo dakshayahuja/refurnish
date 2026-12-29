@@ -16,6 +16,7 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 - Chats, terminals and side panel views open as tabs. Use the **+** button, or **Open in new tab** in a chat's menu.
 - Drag tabs to reorder them. Drag a chat from the sidebar onto the tabs to open it there.
 - **Pin tab** in a tab's menu keeps it first.
+- Cmd+T opens the **+** menu of the tabs, also from a terminal or with the side panel open. Press Enter for a new chat.
 - Ctrl+1 to Ctrl+9 go to a tab by its place. Hold Ctrl to see the numbers.
 - Cmd+W closes the side panel tab, then the chat's tab. Cmd+Shift+T brings it back.
 
