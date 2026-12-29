@@ -4,28 +4,21 @@ import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import * as Schema from "effect/Schema";
-import { memo } from "react";
+import { Fragment, memo } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
-import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import {
-  type LimitReading,
-  limitReading,
-  limitResetsAt,
-  type UsageTone,
-} from "../chat/ThreadDetailsUsage.logic";
+import { type LimitReading, limitResetsAt, type UsageTone } from "../chat/ThreadDetailsUsage.logic";
 import { providerClients } from "../settings/providerDriverMeta";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSidebarMobile } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   accountTag,
-  isScoped,
   type MeterRow,
   meterRows,
   type MeterSegment,
@@ -155,14 +148,7 @@ export const SidebarLimits = memo(function SidebarLimits() {
                     </span>
                   </TooltipTrigger>
                   <TooltipPopup side="right" align="end" sideOffset={10}>
-                    <LimitCard
-                      row={row}
-                      label={label}
-                      now={now}
-                      showUsed={showUsed}
-                      valueOf={valueOf}
-                      timeUntil={timeUntil}
-                    />
+                    <LimitCard row={row} label={label} now={now} showUsed={showUsed} />
                   </TooltipPopup>
                 </Tooltip>
               </li>
@@ -199,97 +185,84 @@ function LimitBar({
   );
 }
 
-/** One provider's limits: each window with its reset, each account's share, and saved resets. */
+/**
+ * One provider's limits, account by account: what each window has left and when it starts over.
+ * It shows no totals, since work runs on one account at a time.
+ */
 function LimitCard({
   row,
   label,
   now,
   showUsed,
-  valueOf,
-  timeUntil,
 }: {
   readonly row: MeterRow;
   readonly label: string;
   readonly now: number;
   readonly showUsed: boolean;
-  readonly valueOf: (percent: number) => string;
-  readonly timeUntil: (reading: LimitReading) => string | null;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const untilReset = (resetsAt: string | undefined) => {
     const left = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt) - now;
     return left > 0 ? formatDuration(left, m) : null;
   };
-  const credits = row.pool.accounts.flatMap((account) =>
-    account.limits.resetCredits ? [{ account, credits: account.limits.resetCredits }] : [],
+  const limits = row.windows.flatMap((window) =>
+    meterSegments(window, showUsed).map((segment) => ({ window, segment })),
   );
+  const accounts = row.pool.accounts.flatMap((account) => {
+    const own = limits.filter(({ segment }) => segment.key === account.key);
+    const credits = account.limits.resetCredits;
+    return own.length > 0 || credits ? [{ account, own, credits }] : [];
+  });
   return (
-    <div className="flex w-72 flex-col gap-3 p-1.5 text-xs tabular-nums">
-      <div className="text-sm font-medium">{label}</div>
-      {row.windows.map((window) => {
-        const reading = limitReading(window, now, showUsed);
-        const reset = timeUntil(reading);
-        const resetsAt = limitResetsAt(reading);
-        const segments = meterSegments(window, showUsed);
-        const hours = sessionHours(window);
+    <div className="grid w-72 grid-cols-[auto_1fr_auto_auto] items-center gap-x-3 gap-y-1.5 p-1.5 text-xs tabular-nums">
+      <span className="col-span-2 text-sm font-medium">{label}</span>
+      <span className="text-end text-muted-foreground">{showUsed ? gt`Used` : gt`Left`}</span>
+      <span className="text-end text-muted-foreground">{gt`Resets in`}</span>
+      {accounts.map(({ account, own, credits }, index) => {
+        const expires = untilReset(credits?.nextExpiresAt);
         return (
-          <div key={`${window.kind}:${window.id}`} className="flex flex-col gap-1">
-            <div className="flex justify-between gap-4">
-              <span>
-                {hours === null ? window.label : gt`${{ limit: window.label }} · ${{ hours }}h`}
+          <Fragment key={account.key}>
+            {accounts.length > 1 ? (
+              <span
+                className={cn(
+                  "col-span-4 truncate font-medium",
+                  index > 0 && "mt-1 border-t border-border/60 pt-2",
+                )}
+              >
+                {own[0]?.segment.tag ?? accountTag(account)}
               </span>
-              <span className={cn("shrink-0 font-medium", textTone(reading.tone))}>
-                {valueOf(reading.displayed)}
-              </span>
-            </div>
-            <LimitBar segments={segments} />
-            {reset && resetsAt !== undefined ? (
-              <div className="flex justify-between gap-4 text-muted-foreground">
-                <span>{gt`Resets in ${{ duration: reset }}`}</span>
-                <span>{formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m)}</span>
-              </div>
             ) : null}
-            {segments.length > 1 && !isScoped(window)
-              ? segments.map((segment) => (
-                  <div
-                    key={segment.key}
-                    className="flex justify-between gap-4 text-muted-foreground"
-                  >
-                    <span className="min-w-0 truncate">{segment.tag}</span>
-                    <span className="shrink-0">
-                      {[`${segment.displayed}%`, untilReset(segment.window?.resetsAt)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </div>
-                ))
-              : null}
-          </div>
+            {own.map(({ window, segment }) => {
+              const hours = sessionHours(window);
+              return (
+                <Fragment key={`${window.kind}:${window.id}`}>
+                  <span className="max-w-28 truncate text-muted-foreground">
+                    {hours === null ? window.label : gt`${{ limit: window.label }} · ${{ hours }}h`}
+                  </span>
+                  <LimitBar segments={[segment]} />
+                  <span className={cn("text-end font-medium", textTone(segment.tone))}>
+                    {segment.displayed}%
+                  </span>
+                  <span className="text-end text-muted-foreground">
+                    {untilReset(segment.window?.resetsAt) ?? "–"}
+                  </span>
+                </Fragment>
+              );
+            })}
+            {credits ? (
+              <span className="col-span-4 flex justify-between gap-4 text-muted-foreground">
+                <span>{gt`Resets available`}</span>
+                <span>
+                  {credits.availableCount > 0 && expires
+                    ? gt`${{ count: credits.availableCount }}, expires in ${{ duration: expires }}`
+                    : credits.availableCount}
+                </span>
+              </span>
+            ) : null}
+          </Fragment>
         );
       })}
-      {credits.length > 0 ? (
-        <div className="flex flex-col gap-1 border-t border-border/60 pt-2">
-          {credits.map(({ account, credits: { availableCount, nextExpiresAt } }) => {
-            const expires = untilReset(nextExpiresAt);
-            return (
-              <div key={account.key} className="flex justify-between gap-4">
-                <span className="min-w-0 truncate">
-                  {[gt`Resets available`, credits.length > 1 ? accountTag(account) : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                <span className="shrink-0">
-                  {availableCount > 0 && expires
-                    ? gt`${{ count: availableCount }}, expires in ${{ duration: expires }}`
-                    : availableCount}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
     </div>
   );
 }

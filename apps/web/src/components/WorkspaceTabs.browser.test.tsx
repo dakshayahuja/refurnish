@@ -45,6 +45,32 @@ const chatHidden = () =>
 const clickRow = (id: string) =>
   userEvent.click(page.elementLocator(document.querySelector(`[data-thread-item$="${id}"]`)!));
 
+/** A Codex login with these percentages used in its session and weekly windows. */
+const codexAccount = (
+  instanceId: string,
+  displayName: string | undefined,
+  used: readonly [session: number, weekly: number],
+  resetsAt: string | null = "2099-01-01T00:00:00.000Z",
+) => ({
+  ...CODEX_PROVIDER,
+  instanceId,
+  ...(displayName !== undefined && {
+    displayName,
+    auth: { status: "authenticated" as const, email: `${displayName}@example.com` },
+  }),
+  usageLimits: {
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    windows: (["session", "weekly"] as const).map((kind, index) => ({
+      id: kind,
+      kind,
+      label: kind === "session" ? "Session" : "Weekly",
+      usedPercent: used[index]!,
+      windowDurationMins: kind === "session" ? 300 : 10_080,
+      ...(resetsAt !== null && { resetsAt }),
+    })),
+  },
+});
+
 async function openApp({
   path = `/${ENVIRONMENT_ID}/alpha`,
   width = 1280,
@@ -59,12 +85,14 @@ async function openApp({
   },
   panels = {},
   threads = ["alpha", "beta", "gamma"].map((name) => threadWithHistory(name, 1)),
+  providers = [codexAccount(CODEX_PROVIDER.instanceId, undefined, [100, 100])],
 }: {
   path?: string;
   width?: number;
   saved?: Partial<ReturnType<typeof useWorkspaceTabsStore.getState>>;
   panels?: ReturnType<typeof useRightPanelStore.getState>["byThreadKey"];
   threads?: Parameters<typeof installFakeEnvironment>[0];
+  providers?: ReturnType<typeof codexAccount>[];
 } = {}) {
   useWorkspaceTabsStore.setState(saved);
   useRightPanelStore.setState({ byThreadKey: panels });
@@ -73,24 +101,7 @@ async function openApp({
   await page.viewport(width, 800);
   const environment = installFakeEnvironment(threads, {
     acceptCommands: true,
-    providers: [
-      {
-        ...CODEX_PROVIDER,
-        usageLimits: {
-          checkedAt: "2026-01-01T00:00:00.000Z",
-          windows: [
-            {
-              id: "session",
-              kind: "session",
-              label: "Session",
-              usedPercent: 100,
-              windowDurationMins: 300,
-              resetsAt: "2099-01-01T00:00:00.000Z",
-            },
-          ],
-        },
-      },
-    ],
+    providers,
   });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -614,7 +625,23 @@ it("has no tabs on a phone-sized window", async () => {
 it("shows the limits under the thread list instead of a warning", async () => {
   await using _app = await openApp();
   await expect
-    .element(page.getByRole("link", { name: /^Codex Session: 0% left\. Resets in / }))
+    .element(page.getByRole("link", { name: /^Codex Weekly: 0% left\. Resets in / }))
     .toBeVisible();
   expect(document.querySelector("[data-sidebar-notices]")).toBeNull();
+});
+
+it("lists each account's own limits when pointing at a provider", async () => {
+  await using _app = await openApp({
+    providers: [
+      codexAccount(CODEX_PROVIDER.instanceId, "Personal", [40, 26]),
+      codexAccount("codex_work", "Work", [0, 13], null),
+    ],
+  });
+  await userEvent.hover(page.getByRole("link", { name: /^Codex / }));
+  // The average of the two accounts, 80%, is no one's limit.
+  await expect
+    .poll(() => document.querySelector('[data-slot="tooltip-popup"]')?.textContent)
+    .toMatch(
+      /^CodexLeftResets inPersonalSession · 5h60%.+Weekly74%.+WorkSession · 5h100%–Weekly87%–$/,
+    );
 });
