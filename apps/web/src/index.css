@@ -2710,6 +2710,43 @@ code {
   border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
 }
 
+/* A frame around the table, with a tinted header that holds the copy button. */
+.chat-markdown .chat-markdown-table-container {
+  --table-header: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  position: relative;
+  overflow: clip;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-radius: 0.75rem;
+
+  & thead th {
+    background: var(--table-header);
+    color: var(--muted-foreground);
+    font-weight: 500;
+  }
+
+  & :is(th, td):first-child {
+    padding-inline-start: 0.875rem;
+  }
+
+  /* Room for the copy button, in every row so that numbers line up with their heading. */
+  & :is(th, td):last-child {
+    padding-inline-end: 2.5rem;
+  }
+
+  & tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  /* Opaque: the headings of a wide table scroll under it. */
+  & .chat-markdown-table-actions {
+    position: absolute;
+    inset-block-start: 0.3rem;
+    inset-inline-end: 0.375rem;
+    border-radius: var(--radius-md);
+    background: var(--table-header);
+  }
+}
+
 /* Caps a long path, URL, or chip at 24rem; text past the cap wraps. */
 .chat-markdown :is(th, td) {
   max-width: 24rem;
