@@ -188,6 +188,7 @@ export function ComposerControlsBar(props: {
       multipleModelSelections={multipleModelSelections}
       onMultipleModelSelectionsChange={onMultipleModelSelectionsChange}
       selectedModelSelection={selectedModelSelection}
+      reportedModelSelection={reportedModelSelection}
       onProviderModelSelect={onProviderModelSelect}
       activeInstanceId={
         providerCatalogPending

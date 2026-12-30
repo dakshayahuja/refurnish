@@ -75,6 +75,7 @@ function Picker(props: {
   thread: EnvironmentThreadShell;
   runtime: Parameters<typeof useComposerSelection>[0]["activeRuntime"];
   model?: string;
+  effort?: string;
   settings?: UnifiedSettings;
   providers?: ReadonlyArray<ServerProvider>;
   draftTarget?: Parameters<typeof useComposerSelection>[0]["composerDraftTarget"];
@@ -105,6 +106,7 @@ function Picker(props: {
         onProviderModelSelectStable(
           props.thread.modelSelection.instanceId,
           props.model ?? stored.model,
+          props.effort ? { effort: { id: "effort", value: props.effort } } : undefined,
         )
       }
     >
@@ -202,4 +204,63 @@ it("keeps a started thread's hidden model when its checked row is picked again",
   for (const [call] of setModelSelection.mock.calls) {
     expect(call).not.toMatchObject({ input: { modelSelection: { model: "gpt-6-astra" } } });
   }
+});
+
+it("sets a picked effort on the shown model and on another, keeping their other options", async () => {
+  const { setModelSelection } = setup();
+  setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const fast = { id: "fastMode", value: true };
+  const thread = {
+    ...cursorThread("thread-pick-effort"),
+    modelSelection: createModelSelection(cursor, "opus", [{ id: "effort", value: "low" }, fast]),
+  } as EnvironmentThreadShell;
+  const models = ["opus", "sonnet"].map((slug) => ({
+    slug,
+    name: slug,
+    isCustom: false,
+    capabilities: {
+      optionDescriptors: [
+        {
+          id: "effort",
+          label: "Reasoning",
+          type: "select" as const,
+          options: ["low", "medium", "high", "max"].map((id) => ({ id, label: id })),
+        },
+        { id: "fastMode", label: "Fast", type: "boolean" as const },
+      ],
+    },
+  }));
+  useComposerDraftStore.setState({
+    stickyOptionsByModelByProvider: {
+      [cursor]: { sonnet: [{ id: "effort", value: "medium" }, fast] },
+    },
+  });
+  using _store = {
+    [Symbol.dispose]: () => useComposerDraftStore.setState(useComposerDraftStore.getInitialState()),
+  };
+  const threadRef = scopeThreadRef(environmentId, thread.id);
+  const picker = (model: string, effort: string) => (
+    <Picker
+      thread={thread}
+      runtime={null}
+      model={model}
+      effort={effort}
+      providers={[{ ...providers[0]!, models }]}
+    />
+  );
+  const draftPick = () =>
+    useComposerDraftStore.getState().getComposerDraft(threadRef)?.modelSelectionByProvider[cursor];
+  await using screen = await render(picker("opus", "high"));
+  const pick = page.getByRole("button", { name: "Pick the model" });
+  await pick.click();
+  expect(draftPick()).toEqual(
+    createModelSelection(cursor, "opus", [{ id: "effort", value: "high" }, fast]),
+  );
+  await screen.rerender(picker("sonnet", "max"));
+  await pick.click();
+  const sonnet = [{ id: "effort", value: "max" }, fast];
+  expect(draftPick()).toEqual(createModelSelection(cursor, "sonnet", sonnet));
+  expect(useComposerDraftStore.getState().stickyOptionsByModelByProvider[cursor]?.sonnet).toEqual(
+    sonnet,
+  );
 });

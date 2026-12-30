@@ -1,7 +1,11 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
-import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
+  ANTIGRAVITY_DEFAULT_MODEL,
+  type ProviderInstanceId,
+  type EnvironmentId,
+  type ProviderDriverKind,
+  type ProviderOptionSelection,
+  type ResolvedKeybindingsConfig,
+} from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
@@ -22,6 +26,7 @@ import { OpenPopupRegistration } from "../ui/open-popups";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import type { ModelEffort } from "./modelEffort";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
@@ -174,7 +179,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   /** Shows a + under the provider rail; the picker closes before this runs. */
   onAddProvider?: () => void;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
-  onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
+  /** `effort` is set only when the pick came from a row's effort bars, which need `readEffort`. */
+  onInstanceModelChange: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    effort?: ProviderOptionSelection,
+  ) => void;
+  readEffort?: (instanceId: ProviderInstanceId, model: string) => ModelEffort | null;
   /** Shown after the model name inside the same trigger, such as the effort level. */
   triggerSuffix?: ReactNode;
   /** Names the suffix for the tooltip and screen readers. */
@@ -373,9 +384,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       ?.click();
   };
 
-  const handleInstanceModelChange = (instanceId: ProviderInstanceId, model: string) => {
+  const handleInstanceModelChange = (
+    instanceId: ProviderInstanceId,
+    model: string,
+    effort?: ProviderOptionSelection,
+  ) => {
     if (props.disabled) return;
-    props.onInstanceModelChange(instanceId, model);
+    props.onInstanceModelChange(instanceId, model, effort);
     if (!docked) {
       setIsMenuOpen(false);
       return;
@@ -487,6 +502,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           : (props.getModelDisabledReason?.(instanceId, model) ?? null)
       }
       onInstanceModelChange={handleInstanceModelChange}
+      readEffort={props.readEffort}
       showLimits={props.isComposerOwned === true}
       {...(docked
         ? {

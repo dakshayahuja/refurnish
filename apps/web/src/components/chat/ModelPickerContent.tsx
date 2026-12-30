@@ -2,6 +2,11 @@ import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
+  type ProviderInstanceId,
+  type EnvironmentId,
+  type ProviderDriverKind,
+  type ProviderOptionSelection,
   type ResolvedKeybindingsConfig,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts/keybindings";
@@ -27,6 +32,7 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRightIcon } from "~/classicIcons";
+import type { ModelEffort } from "./modelEffort";
 import { ModelListRow } from "./ModelListRow";
 import { limitTone } from "./ThreadDetailsUsage.logic";
 import { useLimitReader } from "./useLimitReader";
@@ -371,7 +377,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   onRequestClose?: () => void;
   onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
-  onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
+  onInstanceModelChange: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    effort?: ProviderOptionSelection,
+  ) => void;
+  /** Offers each model's effort levels on its row, picked together with the model. */
+  readEffort?: ((instanceId: ProviderInstanceId, model: string) => ModelEffort | null) | undefined;
   /** The owning popup moves focus here when it opens (its `initialFocus`). */
   searchInputRef: RefObject<HTMLInputElement | null>;
   /** Sits beside an effort column: fills the shared row, and stacks above it on narrow screens. */
@@ -551,6 +563,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     modelSlug: string,
     instanceId: ProviderInstanceId,
     additive = false,
+    effort?: ProviderOptionSelection,
   ): string | null => {
     if (getModelDisabledReason?.(instanceId, modelSlug)) {
       return null;
@@ -572,7 +585,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     if (additive && onToggleModel) {
       onToggleModel(instanceId, resolvedModel);
     } else {
-      onInstanceModelChange(instanceId, resolvedModel);
+      onInstanceModelChange(instanceId, resolvedModel, effort);
     }
     if (!removes) recordModelPick(instanceId, resolvedModel);
     return resolvedModel;
@@ -1031,7 +1044,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       <div
         ref={pickerContentRef}
         className={cn(
-          "relative flex w-screen max-w-90 flex-row overflow-hidden",
+          "relative flex w-screen flex-row overflow-hidden",
+          // Room for a row's effort level beside the model's name.
+          props.readEffort ? "max-w-100" : "max-w-90",
           props.docked ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none" : "max-h-86.5",
         )}
         // Docked, the popup sets the height; a minimum here would overflow short windows.
@@ -1338,6 +1353,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     }
                     limitTone={limit ? limitTone(limit.left, false) : null}
                     onToggleFavorite={toggleFavorite}
+                    readEffort={props.readEffort}
+                    onPickEffort={(instanceId, slug, effort) =>
+                      void handleModelSelect(slug, instanceId, false, effort)
+                    }
                   />
                 );
               }}

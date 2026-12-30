@@ -1,6 +1,10 @@
-import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderOptionSelection,
+} from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { memo, useState } from "react";
 import { CheckIcon, StarIcon } from "~/classicIcons";
 import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
@@ -8,8 +12,9 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
-import { textDirection } from "~/textDirection";
+import type { ModelEffort } from "./modelEffort";
 import { modelPickerModelKey } from "./modelPickerKeys";
+import { ModelRowEffort } from "./ModelRowEffort";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { UsageTone } from "./ThreadDetailsUsage.logic";
@@ -44,8 +49,21 @@ export const ModelListRow = memo(function ModelListRow(props: {
   limitLabel?: string | null;
   limitTone?: UsageTone;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
+  /** With both, pointing at the row offers its effort levels in place of the limit. */
+  readEffort?: ((instanceId: ProviderInstanceId, slug: string) => ModelEffort | null) | undefined;
+  onPickEffort?: (
+    instanceId: ProviderInstanceId,
+    slug: string,
+    effort: ProviderOptionSelection,
+  ) => void;
 }) {
   const gt = useGT();
+  const [pointed, setPointed] = useState(false);
+  const { onPickEffort } = props;
+  const effort =
+    pointed && onPickEffort && !props.disabledReason && !props.unavailable
+      ? (props.readEffort?.(props.instanceId, props.slug) ?? null)
+      : null;
   const model = {
     slug: props.slug,
     name: props.name,
@@ -59,6 +77,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
       index={props.index}
       value={modelPickerModelKey(props.instanceId, props.slug)}
       disabled={Boolean(props.disabledReason)}
+      // A tap also enters, but it picks the model at once.
+      onPointerEnter={(event) => setPointed(event.pointerType === "mouse")}
+      onPointerLeave={() => setPointed(false)}
       className={cn(
         "group relative w-full !min-w-0 max-w-full cursor-pointer",
         props.disabledReason &&
@@ -127,7 +148,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        {props.limit ? (
+        {effort && onPickEffort ? (
+          <ModelRowEffort
+            effort={effort}
+            onPick={(value) =>
+              onPickEffort(props.instanceId, props.slug, { id: effort.optionId, value })
+            }
+          />
+        ) : props.limit ? (
           <span
             className={cn(
               "text-xs whitespace-nowrap tabular-nums",

@@ -44,7 +44,8 @@ import type {
   ProjectId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+  ProviderOptionSelection,
+} from "@t3tools/contracts";
 import {
   type ChatAttachment as ContractChatAttachment,
   type ChatFileAttachment,
@@ -697,7 +698,7 @@ export interface ChatComposerProps {
   onProviderModelSelect: (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: { focusComposer?: boolean; effort?: ProviderOptionSelection },
   ) => void;
   onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
   getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;

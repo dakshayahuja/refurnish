@@ -1,16 +1,21 @@
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
+import type {
+  ModelSelection,
+  ProviderInstanceId,
+  ProviderOptionSelection,
+  RuntimeMode,
+} from "@t3tools/contracts";
+import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
-import { ComposerPrimaryActions, type ComposerStopHandle } from "./ComposerPrimaryActions";
+import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
+import { modelEffort } from "./modelEffort";
 import { resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { rememberedModelOptions } from "./useComposerSelection";
@@ -283,11 +288,12 @@ export function ComposerModelPicker({
   multipleModelSelections,
   onMultipleModelSelectionsChange,
   selectedModelSelection,
+  reportedModelSelection,
   onProviderModelSelect,
   ...pickerProps
 }: Omit<
   ComponentProps<typeof ProviderModelPicker>,
-  "selectedModels" | "onToggleModel" | "onInstanceModelChange"
+  "selectedModels" | "onToggleModel" | "onInstanceModelChange" | "readEffort"
 > & {
   readonly multipleModelsEnabled: boolean;
   readonly multipleModelSelections: ReadonlyArray<ModelSelection> | null;
@@ -295,13 +301,28 @@ export function ComposerModelPicker({
     selections: ReadonlyArray<ModelSelection> | null,
   ) => void;
   readonly selectedModelSelection: ModelSelection;
+  readonly reportedModelSelection?: ModelSelection | null | undefined;
   readonly onProviderModelSelect: (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: { focusComposer?: boolean; effort?: ProviderOptionSelection },
   ) => void;
 }) {
   const { instanceEntries, modelOptionsByInstance } = pickerProps;
+  const rememberedOptions = useComposerDraftStore((store) => store.stickyOptionsByModelByProvider);
+  const readEffort = (instanceId: ProviderInstanceId, model: string) => {
+    const isShown =
+      selectedModelSelection.instanceId === instanceId && selectedModelSelection.model === model;
+    return modelEffort(
+      instanceEntries
+        .find((entry) => entry.instanceId === instanceId)
+        ?.snapshot.models.find((candidate) => candidate.slug === model)?.capabilities,
+      isShown
+        ? selectedModelSelection
+        : createModelSelection(instanceId, model, rememberedOptions[instanceId]?.[model]),
+      isShown ? reportedModelSelection : null,
+    );
+  };
   const toggleModel = (instanceId: ProviderInstanceId, model: string) => {
     const current = multipleModelSelections ?? [selectedModelSelection];
     const entry = instanceEntries.find((entry) => entry.instanceId === instanceId);
@@ -347,9 +368,10 @@ export function ComposerModelPicker({
             onToggleModel: toggleModel,
           }
         : {})}
-      onInstanceModelChange={(instanceId, model) => {
+      readEffort={readEffort}
+      onInstanceModelChange={(instanceId, model, effort) => {
         onMultipleModelSelectionsChange(null);
-        onProviderModelSelect(instanceId, model);
+        onProviderModelSelect(instanceId, model, effort ? { effort } : undefined);
       }}
     />
   );
