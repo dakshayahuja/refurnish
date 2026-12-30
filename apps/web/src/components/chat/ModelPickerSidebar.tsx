@@ -2,7 +2,7 @@ import { Toolbar } from "@base-ui/react/toolbar";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { memo, type Dispatch, type SetStateAction, useLayoutEffect, useRef, useState } from "react";
 import { msg, T, useMessages } from "gt-react";
-import { PlusIcon, StarIcon } from "~/classicIcons";
+import { HistoryIcon, PlusIcon, StarIcon } from "~/classicIcons";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -12,6 +12,9 @@ import {
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
+
+/** A provider, or a list that spans all of them. */
+export type ModelPickerTab = ProviderInstanceId | "favorites" | "recent";
 
 function describeUnavailableInstance(
   entry: ProviderInstanceEntry,
@@ -59,7 +62,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
   getDisabledInstanceTooltip: ((entry: ProviderInstanceEntry) => string) | undefined;
   messageResolver: MessageResolver;
-  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
+  onSelectInstance: (instanceId: ModelPickerTab) => void;
   setHoveredInstanceId: Dispatch<SetStateAction<ProviderInstanceId | null>>;
 }) {
   const isUnavailable = !isProviderInstancePickerReady(props.entry);
@@ -140,8 +143,8 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
 });
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
-  selectedInstanceId: ProviderInstanceId | "favorites";
-  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
+  selectedInstanceId: ModelPickerTab;
+  onSelectInstance: (instanceId: ModelPickerTab) => void;
   onFocusSearch: () => void;
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   /** Resolved over the picker's full instance list, so the rail matches the rows and trigger. */
@@ -226,6 +229,30 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                     align="center"
                   >
                     <T>Favorites</T>
+                  </TooltipPopup>
+                </Tooltip>
+              </div>
+              <div className="relative w-full" data-model-picker-provider="recent">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Toolbar.Button
+                        className={RAIL_BUTTON_CLASS_NAME}
+                        onClick={() => props.onSelectInstance("recent")}
+                        type="button"
+                        aria-label={m(msg("Recent"))}
+                        aria-pressed={props.selectedInstanceId === "recent"}
+                      >
+                        <HistoryIcon className="size-5 shrink-0" aria-hidden />
+                      </Toolbar.Button>
+                    }
+                  />
+                  <TooltipPopup
+                    side={PICKER_TOOLTIP_SIDE}
+                    sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
+                    align="center"
+                  >
+                    <T>Recent</T>
                   </TooltipPopup>
                 </Tooltip>
               </div>
