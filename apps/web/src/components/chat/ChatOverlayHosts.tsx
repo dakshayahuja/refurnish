@@ -288,8 +288,11 @@ export function RevertConfirmHost(props: {
   readonly onConfirm: (turnCount: number, messageId: MessageId, restoreFiles: boolean) => void;
 }) {
   const pending = useThreadOverlay(revertConfirmAtom, props.threadKey);
+  // The popup keeps its text while it closes.
+  const [shown, setShown] = useState(pending);
+  if (pending !== null && pending !== shown) setShown(pending);
   const checkpoint =
-    pending === null ? undefined : findRevertCheckpoint(props.projection, pending.turnCount);
+    shown === null ? undefined : findRevertCheckpoint(props.projection, shown.turnCount);
   // Only a missing snapshot depends on the task folder: its repositories may still restore.
   const taskFolderQuery = useEnvironmentQuery(
     checkpoint?.status === "missing" && props.taskFolderPath !== null

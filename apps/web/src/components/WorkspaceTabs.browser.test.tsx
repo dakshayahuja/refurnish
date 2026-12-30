@@ -301,7 +301,7 @@ const rowMenu = async (id: string, item: string) => {
   await userEvent.click(page.getByRole("menuitem", { name: item }));
 };
 
-it("lets the message box grow to 40% of the window, and half that in stacked chats", async () => {
+it("lets the message box grow to 40% of the window, and less in stacked chats", async () => {
   await using _app = await openApp();
   await page.viewport(1280, 900);
   const maxHeight = () => getComputedStyle(mainComposer()!).maxHeight;

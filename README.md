@@ -52,7 +52,7 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 
 **Message box**
 
-- It grows to 40% of the window height before it scrolls. With two chats one above the other, each gets half of that.
+- It grows to 40% of the window height, up to 24 rem, before it scrolls. Two chats one above the other keep a smaller limit.
 - In a new chat, the message box no longer has a hard line under the text. It shades the same way as in other chats.
 
 The settled days, the recent models, the edit box, the table frame and the taller message box come from ideas in [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend).
