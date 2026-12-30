@@ -1029,6 +1029,59 @@ it("keeps the Snoozed and Settled headings at the bottom of a list that scrolls"
   );
 });
 
+it("names the day above settled threads while the section is open", async () => {
+  const activeProject = project("active");
+  using _clock = { [Symbol.dispose]: () => vi.useRealTimers() };
+  vi.setSystemTime(new Date(2026, 11, 30, 12));
+  const daysAgo = (days: number) => new Date(2026, 11, 30 - days).toISOString();
+  const threads = [0, 0, 1, 400].map((days, index) =>
+    makeThreadFixture({
+      environmentId: activeProject.environmentId,
+      projectId: activeProject.id,
+      id: ThreadId.make(`day-${index}`),
+      title: `Day ${index}`,
+      settledOverride: "settled",
+      settledAt: daysAgo(days),
+    }),
+  );
+  vi.mocked(useProjects).mockReturnValue([activeProject]);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  vi.mocked(useServerConfigs).mockReturnValue(
+    new Map([
+      [
+        activeProject.environmentId,
+        {
+          scratchWorkspaceRoot: null,
+          shellThreadFamilies: false,
+        } as unknown as EnvironmentServerConfig,
+      ],
+    ]),
+  );
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const listed = () =>
+    Array.from(
+      screen.container.querySelectorAll(
+        '[data-testid="sidebar-settled-day"], [data-sidebar-section="settled"]',
+      ),
+      (node) =>
+        node.matches("[data-testid]") && node.getAttribute("data-testid") === "sidebar-settled-day"
+          ? node.textContent
+          : "row",
+    );
+  const settled = screen.getByTestId("sidebar-settled-shelf-toggle");
+  await expect.element(settled).toBeVisible();
+  if (settled.element().getAttribute("aria-expanded") === "true") await userEvent.click(settled);
+  await expect.poll(listed).toEqual([]);
+  await userEvent.click(settled);
+  const month = new Date(daysAgo(400)).toLocaleDateString("en", { month: "long", year: "numeric" });
+  await expect.poll(listed).toEqual(["Today", "row", "row", "Yesterday", "row", month, "row"]);
+  await userEvent.click(settled);
+});
+
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.

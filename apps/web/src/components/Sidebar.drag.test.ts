@@ -941,3 +941,54 @@ describe("carried group rows", () => {
     expect(apply(-40, 0).y).toBe(-40);
   });
 });
+
+describe("settled threads grouped by day", () => {
+  const day = (name: string) => marker(`settled-day:${name}`);
+  const dayId = (name: string) => sidebarMarkerId(`settled-day:${name}`);
+  const list = (...settled: SidebarListItem[]) => [
+    pinnedHeader,
+    divider,
+    marker("idle-header"),
+    marker("active-placeholder"),
+    thread("a1", "active"),
+    thread("a2", "active"),
+    settledHeader,
+    marker("settled-placeholder"),
+    ...settled,
+  ];
+  const twoDays = list(
+    day("today"),
+    thread("s1", "settled"),
+    day("2026-11"),
+    thread("s2", "settled"),
+    thread("s3", "settled"),
+  );
+  const input = { items: twoDays, settledOrder: ["s1", "s2", "s3"], settledExpanded: true };
+
+  it("moves nothing until the row leaves its place", () => {
+    const result = preview(input, "s2", "s2");
+    for (const id of ["s1", "s2", "s3", "a2", dayId("today"), dayId("2026-11")])
+      expect(result.get(id), id).toEqual(stationary);
+  });
+
+  it("drops the heading of a day whose only row leaves", () => {
+    const result = preview(input, "s1", "a2");
+    expect(result.get(dayId("today"))?.scaleY).toBe(0);
+    // One card arrives above. The heading and the slim row leave.
+    expect(result.get(dayId("2026-11"))?.y).toBe(83 - 33 - 37);
+    expect(result.get("s2")?.y).toBe(83 - 33 - 37);
+  });
+
+  it("lists a thread that settles now under today", () => {
+    const order = ["a1", "s1", "s2", "s3"];
+    const result = preview({ ...input, settledOrder: order }, "a1", "s2");
+    // The card leaves above, and the heading of the day keeps its place over the new row.
+    expect(result.get(dayId("today"))?.y).toBe(-83);
+    expect(result.get("s1")?.y).toBe(-83 + 37);
+
+    const older = list(day("2026-11"), thread("s2", "settled"));
+    const first = preview({ ...input, items: older, settledOrder: ["a1", "s2"] }, "a1", "s2");
+    // Room for the new heading and the row.
+    expect(first.get(dayId("2026-11"))?.y).toBe(-83 + 29 + 37);
+  });
+});

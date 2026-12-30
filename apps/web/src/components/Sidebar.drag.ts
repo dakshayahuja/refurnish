@@ -2,6 +2,7 @@ import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
   resolveSidebarDropTarget,
+  settledDayOf,
   sidebarListItemId,
   sidebarMarkerId,
   type SidebarListItem,
@@ -26,6 +27,8 @@ type Row = Exclude<SidebarListItem, { kind: "marker" }>;
 type Layout = Parameters<SortingStrategy>[0];
 /** The box an empty section shows while a row is carried (h-9 in SidebarSectionPlaceholder). */
 const EMPTY_SLOT_HEIGHT = 36;
+/** h-7 in SidebarSettledDay. */
+const SETTLED_DAY_HEIGHT = 28;
 const isRow = (item: SidebarListItem): item is Row => item.kind !== "marker";
 const isShelfHeader = (item: SidebarListItem | undefined) =>
   item?.kind === "marker" && (item.marker === "snoozed-header" || item.marker === "settled-header");
@@ -265,6 +268,13 @@ export function createSidebarSortingStrategy(input: {
   // Drafts are one block of their own height, below Idle.
   const drafts = items.some((item) => item.kind === "marker" && item.marker === "drafts");
   const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
+  // The day each settled row lists under. A group keeps the day of its heading.
+  const settledDays = new Map<string, string>();
+  let listedDay: string | undefined;
+  for (const item of items) {
+    if (item.kind === "marker") listedDay = settledDayOf(item);
+    else if (listedDay !== undefined) settledDays.set(item.key, listedDay);
+  }
   let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;
   let transforms: ReturnType<SortingStrategy>[] = [];
 
@@ -401,7 +411,20 @@ export function createSidebarSortingStrategy(input: {
       projected.push(...groups.snoozed);
     }
     marker("settled-header");
-    section("settled", groups.settled);
+    if (settledDays.size === 0) section("settled", groups.settled);
+    else if (groups.settled.length === 0) marker("settled-placeholder");
+    else {
+      const listed = new Set<string>();
+      for (const row of groups.settled) {
+        // A row dropped here settles now.
+        const day = settledDays.get(row.key) ?? (row.key === active.key ? "today" : undefined);
+        if (day !== undefined && !listed.has(day)) {
+          listed.add(day);
+          marker(`settled-day:${day}`);
+        }
+        projected.push(row);
+      }
+    }
     const heights = projected.map((item) => {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
@@ -426,6 +449,7 @@ export function createSidebarSortingStrategy(input: {
         // Each boundary cancels the list's 1px gap with a negative margin.
         return (rect?.height ?? 0) - 1;
       }
+      if (settledDayOf(item) !== undefined) return rect?.height ?? SETTLED_DAY_HEIGHT * scale;
       // A group drag shows no drop hints, so its placeholders keep their empty height.
       return item.kind === "marker" && item.marker.endsWith("placeholder")
         ? active.kind === "group"

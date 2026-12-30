@@ -29,6 +29,7 @@ import {
   sortPinnedThreadsForSidebar,
   shouldNavigateAfterThreadPark,
   type SidebarListItem,
+  settledDay,
   type SidebarListMarker,
   type SidebarSection,
   resolveSidebarDropVerb,
@@ -1291,5 +1292,27 @@ describe("listsOwnSidebarRow", () => {
     expect(
       listsOwnSidebarRow(makeThreadFixture({ delegatedFrom, hasPendingUserInput: true })),
     ).toBe(true);
+  });
+});
+
+describe("settledDay", () => {
+  const at = (date: Date | null) => ({
+    settledAt: date?.toISOString() ?? null,
+    latestUserMessageAt: null,
+    latestRun: null,
+    updatedAt: "",
+  });
+  const now = new Date(2026, 11, 30, 15).toISOString();
+
+  it.each([
+    [new Date(2026, 11, 30, 0, 0), "today"],
+    [new Date(2026, 11, 29, 23, 59), "yesterday"],
+    [new Date(2026, 11, 29, 0, 0), "yesterday"],
+    [new Date(2026, 11, 24, 0, 0), "week"],
+    [new Date(2026, 11, 23, 23, 59), "2026-12"],
+    [new Date(2026, 0, 2), "2026-01"],
+    [null, "older"],
+  ])("lists %s under %s", (date, day) => {
+    expect(settledDay(at(date), now)).toBe(day);
   });
 });

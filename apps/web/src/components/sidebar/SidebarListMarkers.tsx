@@ -1,4 +1,5 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { useGT, useLocale } from "gt-react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
@@ -139,6 +140,33 @@ export function SidebarDraftsSection(props: {
       <ul role="presentation" className="flex flex-col gap-px">
         {props.children}
       </ul>
+    </SortableSidebarMarker>
+  );
+}
+
+/** Names the day above the settled threads of that day. */
+export function SidebarSettledDay({ day }: { day: string }) {
+  const gt = useGT();
+  const locale = useLocale();
+  const [year, month] = day.split("-").map(Number);
+  const label =
+    day === "today"
+      ? gt`Today`
+      : day === "yesterday"
+        ? gt`Yesterday`
+        : day === "week"
+          ? gt`This week`
+          : day === "older"
+            ? gt`Older`
+            : new Date(year!, month! - 1).toLocaleDateString(locale, {
+                month: "long",
+                year: "numeric",
+              });
+  return (
+    <SortableSidebarMarker marker={`settled-day:${day}`} data-testid="sidebar-settled-day">
+      <div className="flex h-7 items-end px-2.5 pb-1 text-xs font-medium text-sidebar-muted-foreground">
+        {label}
+      </div>
     </SortableSidebarMarker>
   );
 }

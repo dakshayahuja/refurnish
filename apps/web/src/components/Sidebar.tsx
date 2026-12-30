@@ -255,6 +255,8 @@ import {
   resolveAdjacentThreadId,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
+  settledDay,
+  settledDayOf,
   resolveSidebarDropVerb,
   resolveSidebarReorderableThreadKeys,
   resolveThreadLastVisitedAt,
@@ -351,6 +353,7 @@ import {
   SidebarDragBoundary,
   SidebarDraftsSection,
   SidebarSectionHeader,
+  SidebarSettledDay,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
 import { trackUnreadExpiryActivity, useUnreadExpiredBefore } from "./sidebar/unreadExpiry";
@@ -3098,7 +3101,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "settled-header" });
       items.push({ kind: "marker", marker: "settled-placeholder" });
     }
-    items.push(...rowsOf(renderedSettledThreads, "settled"));
+    const settledDays = new Set<string>();
+    for (const thread of renderedSettledThreads) {
+      const rows = rowsOf([thread], "settled");
+      // Closed, the section keeps only the open thread's row, which takes no day.
+      if (settledShelfExpanded && rows.length > 0) {
+        const day = settledDay(thread, snoozeNow);
+        if (!settledDays.has(day)) items.push({ kind: "marker", marker: `settled-day:${day}` });
+        settledDays.add(day);
+      }
+      items.push(...rows);
+    }
     return items;
   })();
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
@@ -5018,6 +5031,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             );
                           }
                         }
+                        continue;
+                      }
+                      const day = settledDayOf(item);
+                      if (day !== undefined) {
+                        items.push(<SidebarSettledDay key={item.marker} day={day} />);
                         continue;
                       }
                       switch (item.marker) {

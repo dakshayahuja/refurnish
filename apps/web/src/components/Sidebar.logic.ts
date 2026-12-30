@@ -42,6 +42,7 @@ import {
   getThreadSortTimestamp,
   pinOrderKeyBetween,
   planPinnedReorder,
+  resolveSettledThreadTimestamp,
   sortPinnedThreadsByOrderKey,
   toSortableTimestamp,
   type ThreadSortInput,
@@ -457,7 +458,36 @@ export type SidebarListMarker =
   | "groups-header"
   | "idle-header"
   | "snoozed-header"
-  | "settled-header";
+  | "settled-header"
+  | `settled-day:${string}`;
+
+/**
+ * The heading a settled thread lists under: "today", "yesterday", "week", a month such as
+ * "2026-12", or "older" with no usable date.
+ */
+export function settledDay(
+  thread: Parameters<typeof resolveSettledThreadTimestamp>[0],
+  now: string,
+): string {
+  const at = Date.parse(resolveSettledThreadTimestamp(thread) ?? "");
+  if (Number.isNaN(at)) return "older";
+  // Calendar days, since a day is not 24 hours long when the clocks change.
+  const midnight = (daysAgo: number) => {
+    const date = new Date(now);
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysAgo).getTime();
+  };
+  if (at >= midnight(0)) return "today";
+  if (at >= midnight(1)) return "yesterday";
+  if (at >= midnight(6)) return "week";
+  const date = new Date(at);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function settledDayOf(item: SidebarListItem): string | undefined {
+  return item.kind === "marker" && item.marker.startsWith("settled-day:")
+    ? item.marker.slice("settled-day:".length)
+    : undefined;
+}
 
 /** Sections the app fills itself. They take no drops and are never part of a manual order. */
 function isLiveSectionMarker(marker: SidebarListMarker): boolean {
