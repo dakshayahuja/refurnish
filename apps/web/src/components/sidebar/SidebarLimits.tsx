@@ -8,9 +8,10 @@ import { Fragment, memo } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { useClientSettings } from "../../hooks/useSettings";
+import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
+import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { type LimitReading, limitResetsAt, type UsageTone } from "../chat/ThreadDetailsUsage.logic";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -24,6 +25,7 @@ import {
   type MeterSegment,
   meterSegments,
   roomiestAccount,
+  runsOutAt,
   sessionHours,
 } from "../usage/meterReadings";
 
@@ -211,6 +213,7 @@ function LimitCard({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const untilReset = (resetsAt: string | undefined) => {
     const left = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt) - now;
     return left > 0 ? formatDuration(left, m) : null;
@@ -244,6 +247,7 @@ function LimitCard({
             ) : null}
             {own.map(({ window, segment }) => {
               const hours = sessionHours(window);
+              const runsOut = segment.window && runsOutAt(segment.window, now);
               return (
                 <Fragment key={`${window.kind}:${window.id}`}>
                   <span className="max-w-28 truncate text-muted-foreground">
@@ -256,6 +260,19 @@ function LimitCard({
                   <span className="text-end text-muted-foreground">
                     {untilReset(segment.window?.resetsAt) ?? "–"}
                   </span>
+                  {runsOut ? (
+                    <span className="col-span-4 text-warning-foreground">
+                      {gt`Runs out about ${{
+                        time: formatUpcomingTimestamp(
+                          new Date(runsOut).toISOString(),
+                          timestampFormat,
+                          now,
+                          undefined,
+                          m,
+                        ),
+                      }}`}
+                    </span>
+                  ) : null}
                 </Fragment>
               );
             })}

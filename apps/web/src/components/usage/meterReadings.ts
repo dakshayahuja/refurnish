@@ -1,6 +1,8 @@
 import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import {
   displayLimitWindows,
+  elapsedShare,
+  paceOf,
   remainingPercent,
   usageLimitDisplayPercent,
   type LimitAccount,
@@ -188,6 +190,21 @@ export function roomiestAccount(
     best = { ...tightest, reading: limitReading(tightest.segment.window, now, showUsed) };
   }
   return best;
+}
+
+// Before this share of a window has passed, one long turn would read as a run-out.
+const MIN_ELAPSED_SHARE = 0.1;
+
+/**
+ * When the window reaches its limit at its average rate so far, or null when it lasts until the
+ * reset. Close calls are null too, so the estimate does not flicker around the reset.
+ */
+export function runsOutAt(window: ServerProviderUsageWindow, now: number): number | null {
+  const elapsed = elapsedShare(window, now);
+  if (elapsed === null || elapsed < MIN_ELAPSED_SHARE || window.usedPercent >= 100) return null;
+  if (window.windowDurationMins === undefined || paceOf(window, now) !== "ahead") return null;
+  const elapsedMs = elapsed * window.windowDurationMins * 60_000;
+  return now + (elapsedMs * (100 - window.usedPercent)) / window.usedPercent;
 }
 
 /** The hours a session window runs, such as 5; the other kinds are named by their length. */
