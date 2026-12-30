@@ -344,9 +344,60 @@ it("opens Edit on the first destination prompt and only offers a conversation re
   const edits = screen.getByRole("button", { name: "Edit from here" });
   await expect.element(edits.nth(1)).toBeEnabled();
   await edits.first().click();
-  await expect.element(page.getByRole("button", { name: "Revert files too" })).toBeDisabled();
-  await page.getByRole("button", { name: "Revert and keep changes" }).click();
+  await expect.element(page.getByRole("checkbox")).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("button", { name: "Edit message" }).click();
   expect(onConfirm).toHaveBeenCalledWith(1, MessageId.make("destination"), false);
+});
+
+it("undoes file changes only while the box is ticked, and starts each time without it", async () => {
+  const onConfirm = vi.fn();
+  const threadKey = "environment:revert";
+  const projection = {
+    checkpointScopes: [],
+    checkpoints: [
+      {
+        id: CheckpointId.make("ready"),
+        scopeId: CheckpointScopeId.make("root"),
+        threadId: ThreadId.make("thread"),
+        runId: null,
+        nodeId: NodeId.make("ready"),
+        parentCheckpointId: null,
+        ordinalWithinScope: 1,
+        appRunOrdinal: 1,
+        ref: CheckpointRef.make("refs/t3/ready"),
+        status: "ready" as const,
+        files: [],
+        capturedAt: DateTime.makeUnsafe(CREATED_AT),
+      },
+    ],
+  };
+  await using _screen = await renderElement(
+    <RegistryContext value={appAtomRegistry}>
+      <RevertConfirmHost
+        threadKey={threadKey}
+        environmentId={ENVIRONMENT_ID}
+        projection={projection}
+        worktreePath="/worktree"
+        taskFolderPath={null}
+        onConfirm={onConfirm}
+      />
+    </RegistryContext>,
+  );
+  const messageId = MessageId.make("message");
+  const open = () => act(() => openRevertConfirm(threadKey, { turnCount: 1, messageId }));
+  const box = page.getByRole("checkbox", { name: /Also undo file changes/ });
+
+  await open();
+  await expect.element(box).not.toBeChecked();
+  await box.click();
+  await page.getByRole("button", { name: "Undo changes and edit" }).click();
+  expect(onConfirm).toHaveBeenLastCalledWith(1, messageId, true);
+  await expect.element(box).not.toBeInTheDocument();
+
+  await open();
+  await expect.element(box).not.toBeChecked();
+  await page.getByRole("button", { name: "Edit message" }).click();
+  expect(onConfirm).toHaveBeenLastCalledWith(1, messageId, false);
 });
 
 describe("MessagesTimeline work rows", () => {

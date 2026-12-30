@@ -4,7 +4,8 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchest
 import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
 import { useAtomValue } from "@effect/atom-react";
 import { T, Var } from "gt-react";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
+import { useState } from "react";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -20,6 +21,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Dialog } from "../ui/dialog";
 import { WizardPopup } from "../ui/wizard";
 import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
@@ -212,6 +214,67 @@ export function openRevertConfirm(threadKey: string, pending: PendingRevert): vo
   appAtomRegistry.set(revertConfirmAtom, { threadKey, value: pending });
 }
 
+/** Mounted with the popup, so the box is clear each time the dialog opens. */
+function RevertConfirmBody(props: {
+  readonly fileRestore: ReturnType<typeof rewindFileRestore>;
+  readonly onConfirm: (restoreFiles: boolean) => void;
+}) {
+  const [checked, setChecked] = useState(false);
+  const restoreFiles = checked && props.fileRestore !== null;
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>
+          <T>Edit this message?</T>
+        </AlertDialogTitle>
+        <AlertDialogDescription>
+          <T>
+            This message and everything after it will be removed from the chat, so you can edit and
+            resend it.
+          </T>
+        </AlertDialogDescription>
+        <label className="mt-2 flex items-start gap-2.5 text-start text-sm has-data-disabled:opacity-64">
+          <Checkbox
+            className="mt-0.5"
+            checked={restoreFiles}
+            disabled={props.fileRestore === null}
+            onCheckedChange={(value) => setChecked(value === true)}
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium">
+              {props.fileRestore === "repositories" ? (
+                <T>Also undo repository changes</T>
+              ) : (
+                <T>Also undo file changes</T>
+              )}
+            </span>
+            <span className="text-muted-foreground">
+              {props.fileRestore === null ? (
+                <T>Not available for this message.</T>
+              ) : props.fileRestore === "repositories" ? (
+                <T>Includes your own edits. Files in the project folder stay the same.</T>
+              ) : (
+                <T>Includes edits you made yourself.</T>
+              )}
+            </span>
+          </span>
+        </label>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogClose render={<Button variant="outline" />}>
+          <T>Cancel</T>
+        </AlertDialogClose>
+        <Button
+          variant={restoreFiles ? "destructive" : "default"}
+          onClick={() => props.onConfirm(restoreFiles)}
+        >
+          {restoreFiles ? <T>Undo changes and edit</T> : <T>Edit message</T>}
+        </Button>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
 export function RevertConfirmHost(props: {
   readonly threadKey: string;
   readonly environmentId: EnvironmentId;
@@ -258,44 +321,7 @@ export function RevertConfirmHost(props: {
       }}
     >
       <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            <T>Edit from here?</T>
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {fileRestore === "repositories" ? (
-              <T>
-                Rewind chat to before this message. Your prompt and attachments return to the
-                composer. “Revert repositories too” also undoes your own edits in this thread’s
-                repository worktrees. Files in the project folder itself stay as they are.
-              </T>
-            ) : (
-              <T>
-                Rewind chat to before this message. Your prompt and attachments return to the
-                composer. “Revert files too” also undoes your own edits.
-              </T>
-            )}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            <T>Cancel</T>
-          </AlertDialogClose>
-          <Button
-            variant="destructive-outline"
-            disabled={fileRestore === null}
-            onClick={() => confirm(true)}
-          >
-            {fileRestore === "repositories" ? (
-              <T>Revert repositories too</T>
-            ) : (
-              <T>Revert files too</T>
-            )}
-          </Button>
-          <Button onClick={() => confirm(false)}>
-            <T>Revert and keep changes</T>
-          </Button>
-        </AlertDialogFooter>
+        <RevertConfirmBody fileRestore={fileRestore} onConfirm={confirm} />
       </AlertDialogPopup>
     </AlertDialog>
   );
