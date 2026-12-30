@@ -30,7 +30,7 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 
 **Usage limits**
 
-- The sidebar shows limits under Settled, in place of the limit warning. With several accounts, the row shows the one with the most left. Hover over it to see what is left and when it resets for every account.
+- The sidebar shows limits under Settled, in place of the limit warning. With several accounts, the row shows the one with the most left. Hover over it to see what is left and when it resets for every account. If an account is on pace to run out before its reset, the card also shows about when.
 - Thread details show Session and Weekly as filled tiles under the provider icon and account name. Click the name to fold them.
 - The Usage page has a card for each provider with both windows, and fits the limits, the spend and the chart on one screen.
 
@@ -44,6 +44,7 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 **Model menu**
 
 - The clock icon lists the models you used last, from every account. The one in use is first.
+- Point at a model to see its effort levels as bars. Click a bar to pick the model at that level. Click the name to pick only the model.
 
 **Chat**
 
@@ -55,7 +56,7 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 - It grows to 40% of the window height, up to 24 rem, before it scrolls. Two chats one above the other keep a smaller limit.
 - In a new chat, the message box no longer has a hard line under the text. It shades the same way as in other chats.
 
-The settled days, the recent models, the edit box, the table frame and the taller message box come from ideas in [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend).
+The settled days, the recent models, the edit box, the table frame and the taller message box come from ideas in [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend). The run-out time was inspired by [Better T3](https://github.com/paolo-auletta/better-t3) and [T3 Usage Card](https://github.com/augiefra/t3-usage-card), and the effort bars by [Deepusleepy's model picker](https://github.com/Deepusleepy/t3code/tree/feat/model-picker-redesign).
 
 The install steps below install Maria's version, without these changes. To build this one, use the Node version in `package.json` and run this in a clone:
 
@@ -151,11 +152,11 @@ The update command above also takes `--rollback` for the previous version and `-
 
 ## Platforms
 
-| | |
-|---|---|
-| macOS | Supported |
-| Linux | Works. The installer can't read your T3 Code version, so check that you have the Nightly |
-| Windows | Untested. The installer may run in Git Bash, without the daily check |
+|         |                                                                                          |
+| ------- | ---------------------------------------------------------------------------------------- |
+| macOS   | Supported                                                                                |
+| Linux   | Works. The installer can't read your T3 Code version, so check that you have the Nightly |
+| Windows | Untested. The installer may run in Git Bash, without the daily check                     |
 
 ## Source
 
