@@ -293,7 +293,12 @@ export function WorkspaceTabs({
         ref={setBody}
         className={
           shown
-            ? cn("flex min-h-0 min-w-0 flex-1", direction !== "right" && "flex-col")
+            ? cn(
+                "flex min-h-0 min-w-0 flex-1",
+                direction !== "right" && "flex-col",
+                // One above the other, each message box gets half the room to grow.
+                direction === "down" && "[--composer-room:20dvh]",
+              )
             : "contents"
         }
       >
