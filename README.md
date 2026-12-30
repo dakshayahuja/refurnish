@@ -39,10 +39,23 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 - Working is listed above Idle.
 - Snoozed and Settled stay at the bottom of the list while the chats above them scroll. When one is open, its heading stays at the top while you scroll through its chats.
 - Section headings stand out: bold, with a line and more room above. Needs you is amber and Working is blue. A folded section is a quiet title without the line.
+- Settled chats are grouped by the day you settled them: Today, Yesterday, This week, then by month.
+
+**Model menu**
+
+- The clock icon lists the models you used last, from every account. The one in use is first.
+
+**Chat**
+
+- Tables sit in a frame, with the copy button in the header.
+- The box behind **Edit from here** is shorter. Undoing file changes is a checkbox that starts off.
 
 **Message box**
 
+- It grows to 40% of the window height before it scrolls. With two chats one above the other, each gets half of that.
 - In a new chat, the message box no longer has a hard line under the text. It shades the same way as in other chats.
+
+The settled days, the recent models, the edit box, the table frame and the taller message box come from ideas in [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend).
 
 The install steps below install Maria's version, without these changes. To build this one, use the Node version in `package.json` and run this in a clone:
 
