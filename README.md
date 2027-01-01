@@ -57,7 +57,7 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 **Chat**
 
 - Tables sit in a frame, with the copy button in the header.
-- An approval opens by itself above the message box, with **Decline** and **Approve** ready.
+- An approval opens by itself above the message box, with **Decline** and **Approve** ready. An approval from a side chat looks the same and names the chat.
 - The box behind **Edit from here** is shorter. Undoing file changes is a checkbox that starts off.
 
 **Colours**
