@@ -96,7 +96,8 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             {...buttonProps}
             size={compact ? "xs-multiline" : "sm-multiline"}
             className={compact ? "min-w-0 flex-1 wrap-anywhere" : undefined}
-            variant={compact ? "ghost" : option.decision === "accept" ? "default" : "outline"}
+            variant={option.decision === "accept" ? "default" : compact ? "ghost" : "outline"}
+            data-primary={option.decision === "accept" || undefined}
           >
             {content}
           </Button>

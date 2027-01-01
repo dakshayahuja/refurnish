@@ -55,6 +55,10 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 - An approval opens by itself above the message box, with **Decline** and **Approve** ready.
 - The box behind **Edit from here** is shorter. Undoing file changes is a checkbox that starts off.
 
+**Colours**
+
+- Switches, main buttons, the send button and focus use the theme's accent, which is blue by default as in T3 Code. Settings keep refurnish's layout without boxes.
+
 **Message box**
 
 - It grows to 40% of the window height, up to 24 rem, before it scrolls. Two chats one above the other keep a smaller limit.
