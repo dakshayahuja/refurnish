@@ -6,7 +6,7 @@ Alcove is based on T3 Code's source code, but it is not affiliated with, endorse
 
 ## What Alcove adds
 
-This is a personal fork of refurnish. The branch `dakshay` is a recent version of refurnish with the changes below on top, and `main` is a copy of it. Everything from [About refurnish](#about-refurnish) on is Maria's README.
+Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria. The branch `dakshay` is a recent version of refurnish with the changes below on top, and `main` is a copy of it. Everything from [About refurnish](#about-refurnish) on is Maria's README.
 
 **Tabs**
 
