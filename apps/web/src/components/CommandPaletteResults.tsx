@@ -107,7 +107,7 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
 }
 
 // A row scrolled to exactly this far down sits right under its machine's heading.
-const HELD_HEADING_HEIGHT = 32;
+const HELD_HEADING_HEIGHT = 36;
 
 export function scrollCommandPaletteRowIntoView(
   list: LegendListRef | null,
@@ -224,11 +224,14 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
         renderItem={({ item: row }) =>
           row.kind === "label" ? (
             row.machine ? (
-              <div className={cn("rounded-lg bg-popover", row.fold?.folded && "pb-1.5")}>
-                <div className="rounded-lg bg-foreground/8">
-                  <CommandListHeading>
-                    <MachineHeading machine={row.machine} fold={row.fold} />
-                  </CommandListHeading>
+              <div className={cn(row.fold?.folded && "pb-3")}>
+                {/* Other rows scroll under the heading held at the top, so it needs a solid back. */}
+                <div className="rounded-lg bg-popover">
+                  <div className="rounded-lg bg-foreground/8">
+                    <CommandListHeading>
+                      <MachineHeading machine={row.machine} fold={row.fold} />
+                    </CommandListHeading>
+                  </div>
                 </div>
               </div>
             ) : row.pills ? (
@@ -316,7 +319,7 @@ function MachineHeading({
       type="button"
       aria-expanded={!fold.folded}
       // The whole band is the target, and the search input keeps the focus.
-      className="-mx-2 -my-1.5 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      className="-mx-2 -my-1.5 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       onMouseDown={(event) => event.preventDefault()}
       onClick={fold.toggle}
     >
