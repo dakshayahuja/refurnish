@@ -43,8 +43,8 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
-import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
-import { contextWindowSegments, formatContextWindowCompactionMessage } from "./compaction.logic";
+import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
+import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
@@ -366,7 +366,7 @@ function UsageAccessRow({
   );
 }
 
-/** Context fills as tokens are used. Compact follows the composer's real provider command. */
+/** The thread's context window. The bar fills as tokens are used; the tick marks auto-compaction. */
 export function ThreadDetailsContext({
   usage,
   onCompact,
@@ -379,11 +379,6 @@ export function ThreadDetailsContext({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const [collapsed, setCollapsed] = useLocalStorage(
-    "thread-details:collapsed:Context breakdown",
-    true,
-    Schema.Boolean,
-  );
   const locale = useFormattingLocale();
   if (!usage) {
     return (
@@ -431,7 +426,6 @@ export function ThreadDetailsContext({
     maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
       ? (threshold / maxTokens) * 100
       : null;
-  const segments = contextWindowSegments(usage, m);
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
   const maxTokensFormatted =
     maxTokens !== null ? formatContextWindowTokens(maxTokens, locale) : null;
@@ -470,186 +464,101 @@ export function ThreadDetailsContext({
       showHeading={false}
       data-thread-details-compact-rows
     >
-      <Collapsible
-        className="flex min-w-0 flex-col"
-        open={!collapsed}
-        onOpenChange={(open) => setCollapsed(!open)}
-      >
-        <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger
+            aria-label={contextLabel}
+            render={
+              <ThreadDetailsControl
+                part="row"
+                data-meter-row=""
+                className="min-w-0 flex-1 cursor-default"
+                render={<span role="group" tabIndex={0} />}
+              />
+            }
+          >
+            <GaugeIcon className="size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">
+              {gt({ context: "context window row label" })`Context`}
+            </span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              {used !== null ? (
+                <span className="relative min-w-6 flex-1">
+                  <span className="block h-[3px] overflow-hidden rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
+                    <span
+                      className={cn(
+                        "block h-full rounded-full forced-colors:bg-[Highlight]",
+                        used >= 90 ? "bg-error" : used >= 80 ? "bg-warning" : "bg-muted-foreground",
+                      )}
+                      style={{ width: used > 0 ? `max(${used}%, 6px)` : 0 }}
+                    />
+                  </span>
+                  {tick !== null ? (
+                    <span
+                      aria-hidden
+                      className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 bg-foreground/75"
+                      style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
+                    />
+                  ) : null}
+                </span>
+              ) : null}
+              <span
+                className={cn(
+                  "shrink-0 text-end tabular-nums text-foreground/80",
+                  used !== null &&
+                    used >= 80 &&
+                    (used >= 90 ? "text-error-foreground" : "text-warning-foreground"),
+                  used === null && "ms-auto",
+                )}
+              >
+                {maxTokensFormatted !== null ? `${usedTokens} / ${maxTokensFormatted}` : usedTokens}
+              </span>
+            </span>
+          </TooltipTrigger>
+          <TooltipPopup side="left" sideOffset={12}>
+            <div className="flex flex-col gap-0.5 text-muted-foreground">
+              <span className="text-foreground">{contextLabel}</span>
+              {maxTokens !== null ? (
+                <span>{gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}</span>
+              ) : null}
+              {threshold !== null && threshold > 0 ? (
+                <span>{formatContextWindowCompactionMessage(threshold, m, locale)}</span>
+              ) : null}
+              {inputTokens !== null ? (
+                <span>
+                  {cachedInputTokens !== null && cachedInputTokens > 0
+                    ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
+                    : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
+                </span>
+              ) : null}
+              {outputTokens !== null ? (
+                <span>{gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}</span>
+              ) : null}
+            </div>
+          </TooltipPopup>
+        </Tooltip>
+        {onCompact ? (
           <Tooltip>
-            <CollapsibleTrigger
-              aria-label={contextName}
+            <TooltipTrigger
               render={
-                <TooltipTrigger
-                  render={
-                    <ThreadDetailsControl part="row" data-meter-row="" className="min-w-0 flex-1" />
-                  }
+                <Button
+                  size="icon-xs"
+                  variant="secondary"
+                  aria-label={gt`Compact context`}
+                  aria-disabled={compactUnavailableReason ? true : undefined}
+                  onClick={compactUnavailableReason ? undefined : onCompact}
                 />
               }
             >
-              <GaugeIcon className="size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate">
-                {gt({ context: "context window row label" })`Context`}
-              </span>
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                {used !== null ? (
-                  <span className="relative min-w-6 flex-1">
-                    <ContextWindowSegments
-                      used={used}
-                      usedTokens={usage.usedTokens}
-                      segments={segments}
-                    />
-                    {tick !== null ? (
-                      <span
-                        aria-hidden
-                        className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 bg-foreground/75"
-                        style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
-                      />
-                    ) : null}
-                  </span>
-                ) : null}
-                <span
-                  className={cn(
-                    "shrink-0 text-end tabular-nums text-muted-foreground",
-                    used !== null &&
-                      used >= 80 &&
-                      (used >= 90 ? "text-error-foreground" : "text-warning-foreground"),
-                    used === null && "ms-auto",
-                  )}
-                >
-                  {used !== null ? `${Math.round(used)}%` : usedTokens}
-                </span>
-              </span>
-            </CollapsibleTrigger>
-            <TooltipPopup side="left" sideOffset={12} describesTrigger={false}>
-              <div className="flex flex-col gap-0.5 text-muted-foreground">
-                <span className="text-foreground">{contextLabel}</span>
-                {maxTokens !== null ? (
-                  <span>{gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}</span>
-                ) : null}
-                {threshold !== null && threshold > 0 ? (
-                  <span>{formatContextWindowCompactionMessage(threshold, m, locale)}</span>
-                ) : null}
-                {inputTokens !== null ? (
-                  <span>
-                    {cachedInputTokens !== null && cachedInputTokens > 0
-                      ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
-                      : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
-                  </span>
-                ) : null}
-                {outputTokens !== null ? (
-                  <span>{gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}</span>
-                ) : null}
-              </div>
+              <Minimize2Icon className="size-[13px]" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">
+              {compactUnavailableReason ?? gt`Compact context`}
             </TooltipPopup>
           </Tooltip>
-          {onCompact ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="icon-xs"
-                    variant="secondary"
-                    aria-label={gt`Compact context`}
-                    aria-disabled={compactUnavailableReason ? true : undefined}
-                    onClick={compactUnavailableReason ? undefined : onCompact}
-                  />
-                }
-              >
-                <Minimize2Icon className="size-[13px]" />
-              </TooltipTrigger>
-              <TooltipPopup side="top">
-                {compactUnavailableReason ?? gt`Compact context`}
-              </TooltipPopup>
-            </Tooltip>
-          ) : null}
-        </div>
-        <CollapsiblePanel>
-          <div className="ps-2.5 pe-1">
-            <dl className="text-xs">
-              {(inputTokens !== null ||
-                outputTokens !== null ||
-                cachedInputTokens !== null ||
-                usage.reasoningOutputTokens != null) &&
-                segments.map((segment) => (
-                  <div key={segment.label} className="flex h-8 items-center justify-between gap-2">
-                    <dt className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex size-4 shrink-0 items-center justify-center">
-                        <span aria-hidden className={cn("size-2 rounded-xs", segment.color)} />
-                      </span>
-                      <span className="truncate">{segment.label}</span>
-                    </dt>
-                    <dd className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {segment.tokens.toLocaleString(locale)}
-                    </dd>
-                  </div>
-                ))}
-              <div className="flex min-h-8 items-center justify-between gap-2">
-                <dt className="flex min-w-0 items-center gap-2.5">
-                  <span aria-hidden className="size-4 shrink-0" />
-                  <span className="truncate">
-                    {maxTokens !== null
-                      ? gt({ context: "context window tokens" })`Used / max`
-                      : gt({ context: "context window tokens" })`Used`}
-                  </span>
-                </dt>
-                <dd className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {maxTokens !== null
-                    ? gt`${{ used: usage.usedTokens.toLocaleString(locale) }} / ${{ max: maxTokens.toLocaleString(locale) }}`
-                    : usage.usedTokens.toLocaleString(locale)}
-                </dd>
-              </div>
-            </dl>
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
+        ) : null}
+      </div>
     </ThreadDetailsSection>
-  );
-}
-
-function ContextWindowSegments({
-  used,
-  usedTokens,
-  segments,
-}: {
-  readonly used: number;
-  readonly usedTokens: number;
-  readonly segments: ReturnType<typeof contextWindowSegments>;
-}) {
-  const gt = useGT();
-  const largest = segments.reduce((max, segment) => Math.max(max, segment.tokens), 0);
-  const largestIndex = segments.findIndex((segment) => segment.tokens === largest);
-  const minSegmentWidth = 2;
-  // When the entire used fill is tiny, scale gaps and minimums down together.
-  const gap = `min(1px, calc(100% / ${segments.length * 2 - 1}))`;
-  const available = `(100% - ${segments.length - 1} * ${gap})`;
-  const minimum = `min(${minSegmentWidth}px, calc(${available} / ${segments.length}))`;
-  return (
-    <span
-      className="block h-1 min-w-0 overflow-hidden rounded-full bg-black/10 dark:bg-white/[0.063] forced-colors:outline"
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(used)}
-      aria-label={gt`Context window usage`}
-    >
-      <span className="flex h-full overflow-hidden" style={{ width: `${used}%`, gap }}>
-        {segments.map((segment, index) => (
-          <span
-            key={segment.label}
-            className={cn("h-full min-w-0 basis-0 forced-colors:bg-[Highlight]", segment.color)}
-            style={{
-              minWidth: minimum,
-              flexGrow: index === largestIndex ? 1 : 0,
-              flexBasis:
-                index === largestIndex
-                  ? 0
-                  : `max(${minimum}, calc(${available} * ${segment.tokens / Math.max(1, usedTokens)}))`,
-            }}
-          />
-        ))}
-      </span>
-    </span>
   );
 }
 
