@@ -40,8 +40,9 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 
 **New thread in…**
 
-- Projects are grouped by machine, one line each, with the folder on the right. The machine of the open chat is first, then the one you are on. The heading stays at the top while you scroll.
-- Cmd+1 to Cmd+9 follow the order on screen. Type a machine's name to see only its projects.
+- Pinned projects are pills at the top, three to a row, each with its machine's name. Cmd+Shift+P pins or unpins the highlighted project, and it moves the next time you open the list.
+- The other projects are grouped by machine, one line each, with the folder on the right. The machine of the open chat is first, then the one you are on. The heading stays at the top while you scroll.
+- Cmd+1 to Cmd+9 follow the order on screen. Type a machine's name to see only its projects, pinned ones included.
 
 **Model menu**
 

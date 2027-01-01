@@ -159,7 +159,7 @@ import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
 import { useNewProject } from "../hooks/useNewProject";
 import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
-import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
+import { useFirstListedValues, useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
   readEnvironmentProviders,
@@ -275,8 +275,11 @@ import {
   NEW_THREAD_NO_PROJECT_VALUE,
   buildProjectSearchItems,
   compactProjectItem,
-  groupItemsByMachine,
-  orderItemsByMachine,
+  groupItemsBySection,
+  orderItemsBySection,
+  pillProjectItem,
+  PINNED_SECTION,
+  type ProjectSection,
 } from "./CommandPaletteProjectItems";
 import {
   CommandPaletteSubmitButton,
@@ -1134,17 +1137,29 @@ function OpenCommandPaletteDialog(props: {
     item.value === NEW_THREAD_NO_PROJECT_VALUE
       ? scratchTargetEnvironmentId
       : (pickerProjectByValue.get(item.value)?.environmentId ?? null);
+  const pinnedAtOpen = useFirstListedValues(
+    projectPickerEntries.map(({ group }) => [group.projectKey, group.pinned] as const),
+  );
+  const pickerItemSection = (
+    item: CommandPaletteActionItem | CommandPaletteSubmenuItem,
+  ): ProjectSection => {
+    const group = projectGroupByTargetKey.get(item.value.slice("new-thread-in:".length));
+    return group && pinnedAtOpen.get(group.projectKey)
+      ? PINNED_SECTION
+      : pickerItemEnvironmentId(item);
+  };
   const pickerSpansMachines =
     new Set(openingOrderThreadItems.map(pickerItemEnvironmentId)).size > 1;
   const currentPickerProject =
     currentProjectId === null
       ? null
       : (projectPickerEntries.find((entry) => entry.isPreferred)?.targetProject ?? null);
-  const machineOrderThreadItems = pickerSpansMachines
-    ? orderItemsByMachine({
+  const sectionOrderThreadItems = pickerSpansMachines
+    ? orderItemsBySection({
         items: openingOrderThreadItems,
-        environmentIdOf: pickerItemEnvironmentId,
+        sectionOf: pickerItemSection,
         leading: [
+          PINNED_SECTION,
           ...(currentPickerProject ? [currentPickerProject.environmentId] : []),
           primaryEnvironmentId,
         ],
@@ -1154,10 +1169,10 @@ function OpenCommandPaletteDialog(props: {
   // Root search suggestions copy these numbers; the picker renumbers its shown rows below.
   const projectJumpItems = new Map(
     enumerateCommandPaletteItems(
-      machineOrderThreadItems.filter((item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE),
+      sectionOrderThreadItems.filter((item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE),
     ).map((item) => [item.value, item] as const),
   );
-  const projectThreadItems = machineOrderThreadItems.map(
+  const projectThreadItems = sectionOrderThreadItems.map(
     (item) => projectJumpItems.get(item.value) ?? item,
   );
 
@@ -2353,10 +2368,12 @@ function OpenCommandPaletteDialog(props: {
   const filteredGroups = searchedGroups.flatMap((searchedGroup) => {
     if (searchedGroup.value !== NEW_THREAD_IN_GROUP) return [searchedGroup];
     const groups = pickerSpansMachines
-      ? groupItemsByMachine({
+      ? groupItemsBySection({
           group: searchedGroup,
-          environmentIdOf: pickerItemEnvironmentId,
+          // A search lists every match under its machine, so a machine's name finds all of it.
+          sectionOf: deferredQuery.trim().length > 0 ? pickerItemEnvironmentId : pickerItemSection,
           locationByEnvironmentId: projectEnvironmentLocationById,
+          pinnedLabel: gt`Pinned`,
         })
       : [searchedGroup];
     const jumpItems = new Map(
@@ -2376,15 +2393,15 @@ function OpenCommandPaletteDialog(props: {
       items: group.items.map((item) => {
         const shown = jumpItems.get(item.value) ?? item;
         const project = pickerProjectByValue.get(item.value);
-        return project
-          ? compactProjectItem(shown, {
-              project,
-              location: projectEnvironmentLocationById.get(project.environmentId),
-              current:
-                project.environmentId === currentPickerProject?.environmentId &&
-                project.id === currentPickerProject.id,
-            })
-          : shown;
+        if (!project) return shown;
+        const listed = {
+          project,
+          location: projectEnvironmentLocationById.get(project.environmentId),
+          current:
+            project.environmentId === currentPickerProject?.environmentId &&
+            project.id === currentPickerProject.id,
+        };
+        return group.pills ? pillProjectItem(shown, listed) : compactProjectItem(shown, listed);
       }),
     }));
   });
@@ -3836,7 +3853,7 @@ function OpenCommandPaletteDialog(props: {
             resultListRef.current,
             rowIndex,
             eventDetails.index === 0,
-            resultRows.rows[0]?.kind === "label" && resultRows.rows[0].machine !== undefined,
+            resultRows.holdsHeadings,
           );
         }
       }}

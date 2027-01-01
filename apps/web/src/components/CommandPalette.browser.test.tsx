@@ -289,6 +289,47 @@ describe("CommandPalette open intents", () => {
     );
   });
 
+  it("lists pinned projects above the machines until the search starts", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    const pinned = { ...makeProject("attic-api", "remote"), pinnedAt: "2026-03-02T00:00:00.000Z" };
+    const open = [makeProject("lima"), makeProject("attic-web", "remote")];
+    setup({
+      machines: [
+        { id: "local", name: "Desk" },
+        { id: "remote", name: "Attic" },
+      ],
+      projects: [...open, pinned],
+    });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    const rows = () =>
+      [
+        ...document.querySelectorAll(
+          "[data-command-palette] :is([data-slot=command-group-label], [role=option])",
+        ),
+      ].map((row) => row.textContent);
+    const opened = [
+      "Pinned",
+      "AAattic-apiAtticCtrl+1",
+      "DeskLocal",
+      "LAlima~/limaCtrl2",
+      "Attic",
+      "AWattic-web~/attic-webCtrl3",
+    ];
+
+    openCommandPalette({ open: "new-thread-in" });
+    await expect.poll(rows).toEqual(opened);
+
+    const search = page.getByPlaceholder("Search projects or machines...");
+    await userEvent.fill(search, "attic");
+    await expect
+      .poll(rows)
+      .toEqual(["Attic", "AAattic-api~/attic-apiCtrl1", "AWattic-web~/attic-webCtrl2"]);
+
+    entities.projects = [...open, { ...pinned, pinnedAt: null }];
+    await userEvent.fill(search, "");
+    await expect.poll(rows).toEqual(opened);
+  });
+
   it("lets Shift+Home and Shift+End select text in the search input", async () => {
     setup({ projects: [makeProject("server"), makeProject("lima")] });
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);

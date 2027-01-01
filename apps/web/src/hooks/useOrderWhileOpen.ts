@@ -44,3 +44,15 @@ export function useOrderWhileOpen<T>(
   if (nextOrder !== order) setOrder(nextOrder);
   return ordered;
 }
+
+/** The value each key had when it was first listed, so a pin does not move a row to another group. */
+export function useFirstListedValues<T>(
+  entries: ReadonlyArray<readonly [key: string, value: T]>,
+): ReadonlyMap<string, T> {
+  const [values, setValues] = useState<ReadonlyMap<string, T>>(() => new Map(entries));
+  const arrived = entries.filter(([key]) => !values.has(key));
+  if (arrived.length === 0) return values;
+  const next = new Map([...values, ...arrived]);
+  setValues(next);
+  return next;
+}

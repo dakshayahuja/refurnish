@@ -243,6 +243,7 @@ export interface CommandPaletteItem {
   readonly icon: ReactNode;
   readonly disabled?: boolean;
   readonly titleTrailingContent?: ReactNode;
+  readonly tooltip?: string;
   readonly shortcutCommand?: KeybindingCommand;
   /** For a command bound only inside a focused panel, the context its shortcut applies in. */
   readonly shortcutContext?: Partial<ShortcutMatchContext>;
@@ -275,7 +276,10 @@ export interface CommandPaletteSubmenuItem extends CommandPaletteItem {
 export interface CommandPaletteGroup {
   readonly value: string;
   readonly label: string;
+  /** Names the group in a heading that stays at the top while its rows scroll. */
   readonly machine?: CommandPaletteMachine;
+  /** Shows the items as pills, side by side. */
+  readonly pills?: boolean;
   readonly items: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
 }
 
@@ -341,6 +345,7 @@ export type CommandPaletteRow =
       readonly key: string;
       readonly label: string;
       readonly machine: CommandPaletteMachine | undefined;
+      readonly pills: boolean;
       readonly first: boolean;
     }
   | {
@@ -350,7 +355,18 @@ export type CommandPaletteRow =
       readonly itemIndex: number | null;
       /** Set under a machine heading; "last" leaves room before the next machine. */
       readonly machineRow: "middle" | "last" | null;
+    }
+  | {
+      readonly kind: "pills";
+      readonly key: string;
+      readonly pills: ReadonlyArray<{
+        readonly item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
+        readonly itemIndex: number;
+      }>;
+      readonly last: boolean;
     };
+
+const PILLS_PER_ROW = 3;
 
 export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGroup>) {
   const rows: CommandPaletteRow[] = [];
@@ -363,8 +379,24 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
         key: `group:${group.value}`,
         label: group.label,
         machine: group.machine,
+        pills: group.pills ?? false,
         first: rows.length === 0,
       });
+    }
+    if (group.pills) {
+      for (let start = 0; start < group.items.length; start += PILLS_PER_ROW) {
+        const pills = group.items.slice(start, start + PILLS_PER_ROW).map((item) => {
+          rowIndexByItemIndex.push(rows.length);
+          return { item, itemIndex: itemValues.push(item.value) - 1 };
+        });
+        rows.push({
+          kind: "pills",
+          key: `${group.value}:${start}`,
+          pills,
+          last: start + PILLS_PER_ROW >= group.items.length,
+        });
+      }
+      continue;
     }
     for (const item of group.items) {
       const itemIndex = item.disabled ? null : itemValues.length;
@@ -381,7 +413,12 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
       });
     }
   }
-  return { rows, itemValues, rowIndexByItemIndex };
+  return {
+    rows,
+    itemValues,
+    rowIndexByItemIndex,
+    holdsHeadings: groups.some((group) => group.machine !== undefined),
+  };
 }
 
 export function findHighlightedCommandPaletteItem(

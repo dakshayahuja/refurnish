@@ -3,8 +3,8 @@ import { useLegendListRef } from "~/hooks/useLegendListRef";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
-import { ChevronRightIcon } from "~/classicIcons";
-import { type ComponentProps, Fragment, memo, type RefObject, useState } from "react";
+import { ChevronRightIcon, PinIcon } from "~/classicIcons";
+import { Fragment, memo, type RefObject, useState } from "react";
 import { T } from "gt-react";
 import { createStore, useStore } from "zustand";
 import { cn } from "~/lib/utils";
@@ -32,7 +32,9 @@ import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { Spinner } from "./ui/spinner";
 import { SearchMatchHintLine, ThreadSearchMatchExcerpt } from "./ThreadSearchMatch";
+import { Kbd } from "./ui/kbd";
 import { PickerRowContent } from "./ui/picker-row-content";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
 /** Kept outside React state so moving the highlight renders two rows, not the whole palette. */
 export const createPaletteHighlight = () => createStore(() => ({ value: null as string | null }));
@@ -122,7 +124,20 @@ function commandPaletteRowsAreEqual(previous: CommandPaletteRow, next: CommandPa
       next.kind === "label" &&
       previous.label === next.label &&
       previous.machine === next.machine &&
+      previous.pills === next.pills &&
       previous.first === next.first
+    );
+  }
+  if (previous.kind === "pills" || next.kind === "pills") {
+    return (
+      previous.kind === "pills" &&
+      next.kind === "pills" &&
+      previous.last === next.last &&
+      previous.pills.length === next.pills.length &&
+      previous.pills.every(
+        (pill, index) =>
+          pill.item === next.pills[index]?.item && pill.itemIndex === next.pills[index].itemIndex,
+      )
     );
   }
   return (
@@ -205,11 +220,31 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
                   </CommandListHeading>
                 </div>
               </div>
+            ) : row.pills ? (
+              <CommandListHeading>
+                <span className="flex items-center gap-1.5">
+                  <PinIcon aria-hidden className="size-3 shrink-0" />
+                  {row.label}
+                </span>
+              </CommandListHeading>
             ) : (
               <div className={row.first ? undefined : "pt-1.5"}>
                 <CommandListHeading>{row.label}</CommandListHeading>
               </div>
             )
+          ) : row.kind === "pills" ? (
+            <div className={cn("grid grid-cols-3 gap-2", row.last ? "pb-3" : "pb-2")}>
+              {row.pills.map(({ item, itemIndex }) => (
+                <CommandPaletteResultPill
+                  key={item.value}
+                  index={itemIndex}
+                  item={item}
+                  keybindings={props.keybindings}
+                  isActive={props.highlightedItemValue === item.value}
+                  onExecuteItem={onExecuteItem}
+                />
+              ))}
+            </div>
           ) : row.itemIndex === null ? (
             <DisabledCommandPaletteResultRow item={row.item} />
           ) : (
@@ -454,16 +489,80 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   );
 });
 
-function HighlightableResultRow({
-  highlight,
-  isDefault,
-  ...row
-}: Omit<ComponentProps<typeof CommandPaletteResultRow>, "isActive"> & {
-  highlight: PaletteHighlight;
-  isDefault: boolean;
+const CommandPaletteResultPill = memo(function CommandPaletteResultPill(props: {
+  index: number;
+  item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
+  isActive: boolean;
+  keybindings: ResolvedKeybindingsConfig;
+  onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
 }) {
-  const isActive = useStore(highlight, ({ value }) =>
-    value === null ? isDefault : value === row.item.value,
+  const { item } = props;
+  const pin = item.kind === "action" ? item.pin : undefined;
+  const shortcutLabel = item.shortcutCommand
+    ? shortcutLabelForCommand(props.keybindings, item.shortcutCommand)
+    : null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <div className="group/pill min-w-0 overflow-hidden rounded-xl bg-primary/10 inset-ring inset-ring-primary/25" />
+        }
+      >
+        <CommandItem
+          index={props.index}
+          value={item.value}
+          active={props.isActive}
+          className="h-full"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => props.onExecuteItem(item)}
+        >
+          <span className="flex min-w-0 flex-1 flex-col justify-between gap-1 self-stretch">
+            <span className="flex gap-2">
+              <span className="flex h-5 shrink-0 items-center">{item.icon}</span>
+              <span className="line-clamp-3 min-w-0 leading-5 wrap-break-word">
+                {item.title}
+                {item.titleTrailingContent ? (
+                  <span className="text-muted-foreground text-xs">
+                    {" "}
+                    {item.titleTrailingContent}
+                  </span>
+                ) : null}
+              </span>
+            </span>
+            <span className="flex h-6 items-center gap-1.5 text-muted-foreground text-xs">
+              <span className="min-w-0 flex-1">{item.description}</span>
+              {shortcutLabel ? (
+                <span
+                  className={cn(
+                    "shrink-0",
+                    pin && "group-hover/pill:hidden pointer-coarse:hidden",
+                    pin && !pin.pinned && "hidden",
+                  )}
+                >
+                  <Kbd>{shortcutLabel}</Kbd>
+                </span>
+              ) : null}
+              {pin ? (
+                <span
+                  className={cn(
+                    "shrink-0",
+                    pin.pinned && "hidden group-hover/pill:block pointer-coarse:block",
+                  )}
+                >
+                  <ProjectPinButton
+                    name={pin.name}
+                    pinned={pin.pinned}
+                    onToggle={pin.toggle}
+                    shortcutLabel={shortcutLabelForCommand(props.keybindings, "thread.pin")}
+                    active
+                  />
+                </span>
+              ) : null}
+            </span>
+          </span>
+        </CommandItem>
+      </TooltipTrigger>
+      {item.tooltip ? <TooltipPopup side="bottom">{item.tooltip}</TooltipPopup> : null}
+    </Tooltip>
   );
-  return <CommandPaletteResultRow {...row} isActive={isActive} />;
-}
+});

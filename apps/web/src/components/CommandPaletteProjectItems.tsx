@@ -171,17 +171,21 @@ export function buildNewThreadInProjectItems(
 
 type PaletteItems = CommandPaletteGroup["items"];
 
-/** The current project's machine leads, then this one; each machine keeps its own row order. */
-export function orderItemsByMachine<Item extends PaletteItems[number]>(input: {
+/** Where a row is listed: with the pinned projects, or under its machine. */
+export type ProjectSection = EnvironmentId | typeof PINNED_SECTION | null;
+export const PINNED_SECTION = "pinned";
+
+/** Sections in `leading` come first, in that order; each section keeps its own row order. */
+export function orderItemsBySection<Item extends PaletteItems[number]>(input: {
   readonly items: ReadonlyArray<Item>;
-  readonly environmentIdOf: (item: Item) => EnvironmentId | null;
-  readonly leading: ReadonlyArray<EnvironmentId | null>;
-  /** Shown after its machine's projects. */
+  readonly sectionOf: (item: Item) => ProjectSection;
+  readonly leading: ReadonlyArray<ProjectSection>;
+  /** Shown after its section's projects. */
   readonly lastValue: string;
 }): Item[] {
-  const machines = new Set([...input.leading, ...input.items.map(input.environmentIdOf)]);
-  const rank = new Map([...machines].map((environmentId, index) => [environmentId, index]));
-  const rankOf = (item: Item) => rank.get(input.environmentIdOf(item)) ?? machines.size;
+  const sections = new Set([...input.leading, ...input.items.map(input.sectionOf)]);
+  const rank = new Map([...sections].map((section, index) => [section, index]));
+  const rankOf = (item: Item) => rank.get(input.sectionOf(item)) ?? sections.size;
   return input.items.toSorted(
     (left, right) =>
       rankOf(left) - rankOf(right) ||
@@ -189,23 +193,28 @@ export function orderItemsByMachine<Item extends PaletteItems[number]>(input: {
   );
 }
 
-/** One group per machine, in the order the rows first name them, so the best search match leads. */
-export function groupItemsByMachine(input: {
+/** One group per section, in the order the rows first name them, so the best search match leads. */
+export function groupItemsBySection(input: {
   readonly group: CommandPaletteGroup;
-  readonly environmentIdOf: (item: PaletteItems[number]) => EnvironmentId | null;
+  readonly sectionOf: (item: PaletteItems[number]) => ProjectSection;
   readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, CommandPaletteProjectLocation>;
+  readonly pinnedLabel: string;
 }): CommandPaletteGroup[] {
-  const itemsByEnvironment = new Map<EnvironmentId | null, Array<PaletteItems[number]>>();
+  const itemsBySection = new Map<ProjectSection, Array<PaletteItems[number]>>();
   for (const item of input.group.items) {
-    const environmentId = input.environmentIdOf(item);
-    const items = itemsByEnvironment.get(environmentId);
+    const section = input.sectionOf(item);
+    const items = itemsBySection.get(section);
     if (items) items.push(item);
-    else itemsByEnvironment.set(environmentId, [item]);
+    else itemsBySection.set(section, [item]);
   }
-  return [...itemsByEnvironment].map(([environmentId, items]) => {
-    const machine = environmentId ? input.locationByEnvironmentId.get(environmentId) : undefined;
+  return [...itemsBySection].map(([section, items]) => {
+    const value = `${input.group.value}:${section}`;
+    if (section === PINNED_SECTION) {
+      return { value, label: input.pinnedLabel, pills: true, items };
+    }
+    const machine = section ? input.locationByEnvironmentId.get(section) : undefined;
     return {
-      value: `${input.group.value}:${environmentId}`,
+      value,
       label: machine?.name ?? input.group.label,
       ...(machine && { machine }),
       items,
@@ -213,14 +222,16 @@ export function groupItemsByMachine(input: {
   });
 }
 
+interface ListedProject {
+  readonly project: CommandPaletteProject;
+  readonly location: CommandPaletteProjectLocation | undefined;
+  readonly current: boolean;
+}
+
 /** A project on one line, for a list whose headings already name the machine. */
 export function compactProjectItem<Item extends PaletteItems[number]>(
   item: Item,
-  input: {
-    readonly project: CommandPaletteProject;
-    readonly location: CommandPaletteProjectLocation | undefined;
-    readonly current: boolean;
-  },
+  input: ListedProject,
 ): Item {
   return {
     ...item,
@@ -228,10 +239,33 @@ export function compactProjectItem<Item extends PaletteItems[number]>(
     description: input.current ? <T context="this project is the current one">Current</T> : null,
     titleTrailingContent: (
       <span className="max-w-1/2 min-w-0 truncate text-muted-foreground/70 text-xs">
-        {homeRelativePath(input.project.workspaceRoot, input.location?.homeDirectory ?? null)}
+        {projectFolder(input)}
       </span>
     ),
   };
+}
+
+/** A pinned project as a pill, which names its machine because no heading does. */
+export function pillProjectItem<Item extends PaletteItems[number]>(
+  item: Item,
+  input: ListedProject,
+): Item {
+  return {
+    ...item,
+    tooltip: `${input.project.displayName} · ${projectFolder(input)}`,
+    titleTrailingContent: input.current ? (
+      <T context="this project is the current one">Current</T>
+    ) : null,
+    description: (
+      <span className="block truncate" dir={textDirection(input.location?.name ?? "")}>
+        {input.location?.name}
+      </span>
+    ),
+  };
+}
+
+function projectFolder({ project, location }: ListedProject): string {
+  return homeRelativePath(project.workspaceRoot, location?.homeDirectory ?? null);
 }
 
 function homeRelativePath(path: string, home: string | null): string {
