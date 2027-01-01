@@ -1,7 +1,18 @@
 import { startPaletteThreadDrag } from "./CommandPalette.drag";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { restrictToParentElement } from "@dnd-kit/modifiers";
+import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS as DragCSS } from "@dnd-kit/utilities";
+import { type ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { ChevronRightIcon, PinIcon } from "~/classicIcons";
 import { Fragment, memo, type RefObject, useState } from "react";
@@ -32,7 +43,6 @@ import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { Spinner } from "./ui/spinner";
 import { SearchMatchHintLine, ThreadSearchMatchExcerpt } from "./ThreadSearchMatch";
-import { Kbd } from "./ui/kbd";
 import { PickerRowContent } from "./ui/picker-row-content";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
@@ -132,7 +142,6 @@ function commandPaletteRowsAreEqual(previous: CommandPaletteRow, next: CommandPa
     return (
       previous.kind === "pills" &&
       next.kind === "pills" &&
-      previous.last === next.last &&
       previous.pills.length === next.pills.length &&
       previous.pills.every(
         (pill, index) =>
@@ -156,9 +165,8 @@ interface CommandPaletteVirtualizedResultsProps extends Omit<
   highlightsFirstRow: boolean;
   rows: ReadonlyArray<CommandPaletteRow>;
   listRef: RefObject<LegendListRef | null>;
-  onHoverItem?: (value: string) => void;
-  /** The pointer moved over, pressed or scrolled the results, even on the highlighted one. */
-  onInteract?: (() => void) | undefined;
+  /** Gets every pill's value in its new order after a drag. */
+  onArrangePills: (values: ReadonlyArray<string>) => void;
 }
 
 /** Pass flat items with virtualized to Command, scroll highlights via listRef, and handle Enter for
@@ -167,7 +175,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
   const { listRef } = props;
   // The palette rebuilds its handler every render; a stable one keeps rows from re-rendering.
   const onExecuteItem = useStableCallback(props.onExecuteItem);
-  const onHoverItem = useStableCallback((value: string) => props.onHoverItem?.(value));
+  const onArrangePills = useStableCallback(props.onArrangePills);
   const [scrollFade, setScrollFade] = useState({ top: false, bottom: false });
   const updateScrollFade = () => {
     const metrics = listRef.current?.getState();
@@ -223,7 +231,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
             ) : row.pills ? (
               <CommandListHeading>
                 <span className="flex items-center gap-1.5">
-                  <PinIcon aria-hidden className="size-3 shrink-0" />
+                  <PinIcon aria-hidden className="size-3 shrink-0 text-primary" />
                   {row.label}
                 </span>
               </CommandListHeading>
@@ -233,18 +241,13 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
               </div>
             )
           ) : row.kind === "pills" ? (
-            <div className={cn("grid grid-cols-3 gap-2", row.last ? "pb-3" : "pb-2")}>
-              {row.pills.map(({ item, itemIndex }) => (
-                <CommandPaletteResultPill
-                  key={item.value}
-                  index={itemIndex}
-                  item={item}
-                  keybindings={props.keybindings}
-                  isActive={props.highlightedItemValue === item.value}
-                  onExecuteItem={onExecuteItem}
-                />
-              ))}
-            </div>
+            <CommandPalettePills
+              pills={row.pills}
+              highlightedItemValue={props.highlightedItemValue ?? null}
+              keybindings={props.keybindings}
+              onExecuteItem={onExecuteItem}
+              onArrange={onArrangePills}
+            />
           ) : row.itemIndex === null ? (
             <DisabledCommandPaletteResultRow item={row.item} />
           ) : (
@@ -372,6 +375,7 @@ function CommandPaletteResultContent({
   return (
     <PickerRowContent
       variant="palette"
+      {...(item.keepTitleWhole && { className: "flex-initial" })}
       icon={item.icon}
       title={
         <>
@@ -489,6 +493,53 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   );
 });
 
+type Pill = Extract<CommandPaletteRow, { kind: "pills" }>["pills"][number];
+
+/** Pills fill the width, up to three to a row, and a drag rearranges them. */
+function CommandPalettePills(props: {
+  pills: ReadonlyArray<Pill>;
+  highlightedItemValue: string | null;
+  keybindings: ResolvedKeybindingsConfig;
+  onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
+  onArrange: (values: ReadonlyArray<string>) => void;
+}) {
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const values = props.pills.map(({ item }) => item.value);
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = values.indexOf(String(active.id));
+    const to = values.indexOf(String(over.id));
+    if (from !== -1 && to !== -1) props.onArrange(arrayMove(values, from, to));
+  };
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={[restrictToParentElement]}
+      onDragEnd={onDragEnd}
+    >
+      <SortableContext items={values} strategy={rectSortingStrategy}>
+        <div className="pb-3">
+          <div
+            className={cn("grid gap-1.5", props.pills.length < 3 ? "grid-cols-2" : "grid-cols-3")}
+          >
+            {props.pills.map(({ item, itemIndex }) => (
+              <CommandPaletteResultPill
+                key={item.value}
+                index={itemIndex}
+                item={item}
+                keybindings={props.keybindings}
+                isActive={props.highlightedItemValue === item.value}
+                onExecuteItem={props.onExecuteItem}
+              />
+            ))}
+          </div>
+        </div>
+      </SortableContext>
+    </DndContext>
+  );
+}
+
 const CommandPaletteResultPill = memo(function CommandPaletteResultPill(props: {
   index: number;
   item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
@@ -497,72 +548,81 @@ const CommandPaletteResultPill = memo(function CommandPaletteResultPill(props: {
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
 }) {
   const { item } = props;
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.value,
+  });
   const pin = item.kind === "action" ? item.pin : undefined;
   const shortcutLabel = item.shortcutCommand
     ? shortcutLabelForCommand(props.keybindings, item.shortcutCommand)
     : null;
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <div className="group/pill min-w-0 overflow-hidden rounded-xl bg-primary/10 inset-ring inset-ring-primary/25" />
-        }
-      >
-        <CommandItem
-          index={props.index}
-          value={item.value}
-          active={props.isActive}
-          className="h-full"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => props.onExecuteItem(item)}
-        >
-          <span className="flex min-w-0 flex-1 flex-col justify-between gap-1 self-stretch">
-            <span className="flex gap-2">
+    <div
+      ref={setNodeRef}
+      // The list item cancels the press on its way up, and a cancelled press starts no drag.
+      onPointerDownCapture={(event) => listeners?.onPointerDown?.(event)}
+      style={{ transform: DragCSS.Translate.toString(transform), transition }}
+      className={cn(
+        "group/pill min-w-0 overflow-hidden rounded-lg bg-popover inset-ring inset-ring-foreground/12 hover:inset-ring-foreground/20",
+        isDragging && "relative z-10 shadow-lg",
+      )}
+    >
+      <Tooltip disabled={isDragging}>
+        <TooltipTrigger render={<div className="h-full" />}>
+          <CommandItem
+            index={props.index}
+            value={item.value}
+            active={props.isActive}
+            className="h-full"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => props.onExecuteItem(item)}
+          >
+            <span className="flex min-w-0 flex-1 gap-2 self-stretch">
               <span className="flex h-5 shrink-0 items-center">{item.icon}</span>
-              <span className="line-clamp-3 min-w-0 leading-5 wrap-break-word">
-                {item.title}
-                {item.titleTrailingContent ? (
-                  <span className="text-muted-foreground text-xs">
-                    {" "}
-                    {item.titleTrailingContent}
-                  </span>
-                ) : null}
+              <span className="flex min-w-0 flex-1 flex-col justify-between">
+                <span className="line-clamp-3 min-w-0 font-medium leading-5 wrap-break-word">
+                  {item.title}
+                  {item.titleTrailingContent ? (
+                    <span className="font-normal text-muted-foreground text-xs">
+                      {" "}
+                      {item.titleTrailingContent}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="flex h-5 items-center gap-1.5 text-muted-foreground text-xs">
+                  <span className="min-w-0 flex-1">{item.description}</span>
+                  {shortcutLabel ? (
+                    <span
+                      className={cn(
+                        "shrink-0 tabular-nums",
+                        pin && "group-hover/pill:hidden pointer-coarse:hidden",
+                      )}
+                    >
+                      {shortcutLabel}
+                    </span>
+                  ) : null}
+                  {pin ? (
+                    <span
+                      className={cn(
+                        "-my-1 -me-1 shrink-0",
+                        shortcutLabel && "hidden group-hover/pill:block pointer-coarse:block",
+                      )}
+                    >
+                      <ProjectPinButton
+                        name={pin.name}
+                        pinned={pin.pinned}
+                        onToggle={pin.toggle}
+                        shortcutLabel={shortcutLabelForCommand(props.keybindings, "thread.pin")}
+                        active
+                      />
+                    </span>
+                  ) : null}
+                </span>
               </span>
             </span>
-            <span className="flex h-6 items-center gap-1.5 text-muted-foreground text-xs">
-              <span className="min-w-0 flex-1">{item.description}</span>
-              {shortcutLabel ? (
-                <span
-                  className={cn(
-                    "shrink-0",
-                    pin && "group-hover/pill:hidden pointer-coarse:hidden",
-                    pin && !pin.pinned && "hidden",
-                  )}
-                >
-                  <Kbd>{shortcutLabel}</Kbd>
-                </span>
-              ) : null}
-              {pin ? (
-                <span
-                  className={cn(
-                    "shrink-0",
-                    pin.pinned && "hidden group-hover/pill:block pointer-coarse:block",
-                  )}
-                >
-                  <ProjectPinButton
-                    name={pin.name}
-                    pinned={pin.pinned}
-                    onToggle={pin.toggle}
-                    shortcutLabel={shortcutLabelForCommand(props.keybindings, "thread.pin")}
-                    active
-                  />
-                </span>
-              ) : null}
-            </span>
-          </span>
-        </CommandItem>
-      </TooltipTrigger>
-      {item.tooltip ? <TooltipPopup side="bottom">{item.tooltip}</TooltipPopup> : null}
-    </Tooltip>
+          </CommandItem>
+        </TooltipTrigger>
+        {item.tooltip ? <TooltipPopup side="bottom">{item.tooltip}</TooltipPopup> : null}
+      </Tooltip>
+    </div>
   );
 });

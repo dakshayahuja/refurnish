@@ -175,21 +175,19 @@ type PaletteItems = CommandPaletteGroup["items"];
 export type ProjectSection = EnvironmentId | typeof PINNED_SECTION | null;
 export const PINNED_SECTION = "pinned";
 
-/** Sections in `leading` come first, in that order; each section keeps its own row order. */
+/** Sections in `leading` come first, in that order; rows of one section follow `rankInSection`. */
 export function orderItemsBySection<Item extends PaletteItems[number]>(input: {
   readonly items: ReadonlyArray<Item>;
   readonly sectionOf: (item: Item) => ProjectSection;
   readonly leading: ReadonlyArray<ProjectSection>;
-  /** Shown after its section's projects. */
-  readonly lastValue: string;
+  readonly rankInSection: (item: Item) => number;
 }): Item[] {
   const sections = new Set([...input.leading, ...input.items.map(input.sectionOf)]);
   const rank = new Map([...sections].map((section, index) => [section, index]));
   const rankOf = (item: Item) => rank.get(input.sectionOf(item)) ?? sections.size;
   return input.items.toSorted(
     (left, right) =>
-      rankOf(left) - rankOf(right) ||
-      Number(left.value === input.lastValue) - Number(right.value === input.lastValue),
+      rankOf(left) - rankOf(right) || input.rankInSection(left) - input.rankInSection(right),
   );
 }
 
@@ -237,8 +235,9 @@ export function compactProjectItem<Item extends PaletteItems[number]>(
     ...item,
     descriptionBelow: false,
     description: input.current ? <T context="this project is the current one">Current</T> : null,
+    keepTitleWhole: true,
     titleTrailingContent: (
-      <span className="max-w-1/2 min-w-0 truncate text-muted-foreground/70 text-xs">
+      <span className="min-w-16 flex-1 truncate text-end text-muted-foreground/70 text-xs">
         {projectFolder(input)}
       </span>
     ),

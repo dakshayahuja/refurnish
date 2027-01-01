@@ -40,7 +40,7 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 
 **New thread in…**
 
-- Pinned projects are pills at the top, three to a row, each with its machine's name. Cmd+Shift+P pins or unpins the highlighted project, and it moves the next time you open the list.
+- Pinned projects are pills at the top, up to three to a row, each with its machine's name. Drag a pill to change the order, which is kept on this machine only. Cmd+Shift+P, or the pin on a row, moves a project there or back at once.
 - The other projects are grouped by machine, one line each, with the folder on the right. The machine of the open chat is first, then the one you are on. The heading stays at the top while you scroll.
 - Cmd+1 to Cmd+9 follow the order on screen. Type a machine's name to see only its projects, pinned ones included.
 

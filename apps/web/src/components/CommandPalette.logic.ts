@@ -243,6 +243,8 @@ export interface CommandPaletteItem {
   readonly icon: ReactNode;
   readonly disabled?: boolean;
   readonly titleTrailingContent?: ReactNode;
+  /** The title takes the room it needs, and the trailing content gets what is left. */
+  readonly keepTitleWhole?: boolean;
   readonly tooltip?: string;
   readonly shortcutCommand?: KeybindingCommand;
   /** For a command bound only inside a focused panel, the context its shortcut applies in. */
@@ -363,10 +365,7 @@ export type CommandPaletteRow =
         readonly item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
         readonly itemIndex: number;
       }>;
-      readonly last: boolean;
     };
-
-const PILLS_PER_ROW = 3;
 
 export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGroup>) {
   const rows: CommandPaletteRow[] = [];
@@ -384,18 +383,11 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
       });
     }
     if (group.pills) {
-      for (let start = 0; start < group.items.length; start += PILLS_PER_ROW) {
-        const pills = group.items.slice(start, start + PILLS_PER_ROW).map((item) => {
-          rowIndexByItemIndex.push(rows.length);
-          return { item, itemIndex: itemValues.push(item.value) - 1 };
-        });
-        rows.push({
-          kind: "pills",
-          key: `${group.value}:${start}`,
-          pills,
-          last: start + PILLS_PER_ROW >= group.items.length,
-        });
-      }
+      const pills = group.items.map((item) => {
+        rowIndexByItemIndex.push(rows.length);
+        return { item, itemIndex: itemValues.push(item.value) - 1 };
+      });
+      rows.push({ kind: "pills", key: `${group.value}:pills`, pills });
       continue;
     }
     for (const item of group.items) {

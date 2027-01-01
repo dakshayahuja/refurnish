@@ -8,6 +8,7 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { useCommandPaletteStore } from "../commandPaletteStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
+import { PINNED_PROJECT_ORDER_STORAGE_KEY } from "../hooks/usePinnedProjectOrder";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project, Thread } from "../types";
 import { CommandPalette } from "./CommandPaletteHost";
@@ -289,17 +290,22 @@ describe("CommandPalette open intents", () => {
     );
   });
 
-  it("lists pinned projects above the machines until the search starts", async () => {
+  it("lists pinned projects above the machines and keeps the order they are dragged to", async () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    const pinned = { ...makeProject("attic-api", "remote"), pinnedAt: "2026-03-02T00:00:00.000Z" };
-    const open = [makeProject("lima"), makeProject("attic-web", "remote")];
+    const pin = (project: Project, pinnedAt: string): Project => ({ ...project, pinnedAt });
+    const web = makeProject("attic-web", "remote");
+    const pinned = [
+      pin(makeProject("lima"), "2026-03-03T00:00:00.000Z"),
+      pin(makeProject("attic-api", "remote"), "2026-03-02T00:00:00.000Z"),
+    ];
     setup({
       machines: [
         { id: "local", name: "Desk" },
         { id: "remote", name: "Attic" },
       ],
-      projects: [...open, pinned],
+      projects: [...pinned, web],
     });
+    removeLocalStorageItem(PINNED_PROJECT_ORDER_STORAGE_KEY);
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
     const rows = () =>
       [
@@ -307,27 +313,38 @@ describe("CommandPalette open intents", () => {
           "[data-command-palette] :is([data-slot=command-group-label], [role=option])",
         ),
       ].map((row) => row.textContent);
-    const opened = [
-      "Pinned",
-      "AAattic-apiAtticCtrl+1",
-      "DeskLocal",
-      "LAlima~/limaCtrl2",
-      "Attic",
-      "AWattic-web~/attic-webCtrl3",
-    ];
 
     openCommandPalette({ open: "new-thread-in" });
-    await expect.poll(rows).toEqual(opened);
+    await expect
+      .poll(rows)
+      .toEqual([
+        "Pinned",
+        "AAattic-apiAtticCtrl+1",
+        "LAlimaDeskCtrl+2",
+        "Attic",
+        "AWattic-web~/attic-webCtrl3",
+      ]);
 
+    await userEvent.dragAndDrop(
+      page.getByText("lima", { exact: true }),
+      page.getByText("attic-api", { exact: true }),
+      { steps: 8 },
+    );
+    await expect
+      .poll(() => rows().slice(0, 3))
+      .toEqual(["Pinned", "LAlimaDeskCtrl+1", "AAattic-apiAtticCtrl+2"]);
+    expect(entities.handleNewThread).not.toHaveBeenCalled();
+
+    entities.projects = [...pinned, pin(web, "2026-03-04T00:00:00.000Z")];
     const search = page.getByPlaceholder("Search projects or machines...");
     await userEvent.fill(search, "attic");
     await expect
       .poll(rows)
       .toEqual(["Attic", "AAattic-api~/attic-apiCtrl1", "AWattic-web~/attic-webCtrl2"]);
-
-    entities.projects = [...open, { ...pinned, pinnedAt: null }];
     await userEvent.fill(search, "");
-    await expect.poll(rows).toEqual(opened);
+    await expect
+      .poll(rows)
+      .toEqual(["Pinned", "LAlimaDeskCtrl+1", "AAattic-apiAtticCtrl+2", "AWattic-webAtticCtrl+3"]);
   });
 
   it("lets Shift+Home and Shift+End select text in the search input", async () => {

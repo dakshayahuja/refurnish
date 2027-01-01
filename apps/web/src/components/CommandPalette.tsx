@@ -159,7 +159,8 @@ import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
 import { useNewProject } from "../hooks/useNewProject";
 import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
-import { useFirstListedValues, useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
+import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
+import { usePinnedProjectOrder } from "../hooks/usePinnedProjectOrder";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
   readEnvironmentProviders,
@@ -1137,17 +1138,17 @@ function OpenCommandPaletteDialog(props: {
     item.value === NEW_THREAD_NO_PROJECT_VALUE
       ? scratchTargetEnvironmentId
       : (pickerProjectByValue.get(item.value)?.environmentId ?? null);
-  const pinnedAtOpen = useFirstListedValues(
-    projectPickerEntries.map(({ group }) => [group.projectKey, group.pinned] as const),
+  const { pinnedProjectKeys, arrangePinnedProjects } = usePinnedProjectOrder(
+    projectPickerEntries.map(({ group }) => group),
   );
+  const pickerItemProjectKey = (value: string) =>
+    projectGroupByTargetKey.get(value.slice("new-thread-in:".length))?.projectKey ?? value;
+  const pickerItemPinRank = (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) =>
+    pinnedProjectKeys.indexOf(pickerItemProjectKey(item.value));
   const pickerItemSection = (
     item: CommandPaletteActionItem | CommandPaletteSubmenuItem,
-  ): ProjectSection => {
-    const group = projectGroupByTargetKey.get(item.value.slice("new-thread-in:".length));
-    return group && pinnedAtOpen.get(group.projectKey)
-      ? PINNED_SECTION
-      : pickerItemEnvironmentId(item);
-  };
+  ): ProjectSection =>
+    pickerItemPinRank(item) === -1 ? pickerItemEnvironmentId(item) : PINNED_SECTION;
   const pickerSpansMachines =
     new Set(openingOrderThreadItems.map(pickerItemEnvironmentId)).size > 1;
   const currentPickerProject =
@@ -1163,7 +1164,8 @@ function OpenCommandPaletteDialog(props: {
           ...(currentPickerProject ? [currentPickerProject.environmentId] : []),
           primaryEnvironmentId,
         ],
-        lastValue: NEW_THREAD_NO_PROJECT_VALUE,
+        rankInSection: (item) =>
+          item.value === NEW_THREAD_NO_PROJECT_VALUE ? 1 : Math.max(pickerItemPinRank(item), 0),
       })
     : openingOrderThreadItems;
   // Root search suggestions copy these numbers; the picker renumbers its shown rows below.
@@ -3902,13 +3904,7 @@ function OpenCommandPaletteDialog(props: {
           isActionsOnly={isActionsOnly}
           keybindings={keybindings}
           onExecuteItem={executeItem}
-          onInteract={holdSearchOrder}
-          onHoverItem={(value) => {
-            if (!highlightClearedRef.current) return;
-            highlightClearedRef.current = false;
-            highlightItem(value);
-            markSearchInteracted();
-          }}
+          onArrangePills={(values) => arrangePinnedProjects(values.map(pickerItemProjectKey))}
           {...(addProjectCloneFlow?.step === "repository"
             ? {
                 emptyStateMessage:
