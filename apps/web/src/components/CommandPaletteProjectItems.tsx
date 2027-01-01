@@ -1,5 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
 import { mSource, T, useGT } from "gt-react";
@@ -12,8 +11,9 @@ import type { Project } from "../types";
 import {
   buildCommandPaletteProjectMetadata,
   buildProjectActionItems,
-  type CommandPaletteActionItem,
+  type CommandPaletteGroup,
   type CommandPaletteItemPin,
+  type CommandPaletteMachine,
   type CommandPaletteProject,
   ITEM_ICON_CLASS,
   newThreadNoProjectIndex,
@@ -24,10 +24,10 @@ import { ProjectFavicon } from "./ProjectFavicon";
 import { COMMAND_PALETTE_META_ICON_CLASS, CommandPaletteMetaDot } from "./ThreadCommandSubtitle";
 import { textDirection } from "~/textDirection";
 
-export interface CommandPaletteProjectLocation {
+export interface CommandPaletteProjectLocation extends CommandPaletteMachine {
   readonly kind: "local" | "remote";
   readonly label: string;
-  readonly machine: EnvironmentMachineKind;
+  readonly homeDirectory: string | null;
 }
 
 export const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
@@ -169,6 +169,77 @@ export function buildNewThreadInProjectItems(
   });
 }
 
+type PaletteItems = CommandPaletteGroup["items"];
+
+/** The current project's machine leads, then this one; each machine keeps its own row order. */
+export function orderItemsByMachine<Item extends PaletteItems[number]>(input: {
+  readonly items: ReadonlyArray<Item>;
+  readonly environmentIdOf: (item: Item) => EnvironmentId | null;
+  readonly leading: ReadonlyArray<EnvironmentId | null>;
+  /** Shown after its machine's projects. */
+  readonly lastValue: string;
+}): Item[] {
+  const machines = new Set([...input.leading, ...input.items.map(input.environmentIdOf)]);
+  const rank = new Map([...machines].map((environmentId, index) => [environmentId, index]));
+  const rankOf = (item: Item) => rank.get(input.environmentIdOf(item)) ?? machines.size;
+  return input.items.toSorted(
+    (left, right) =>
+      rankOf(left) - rankOf(right) ||
+      Number(left.value === input.lastValue) - Number(right.value === input.lastValue),
+  );
+}
+
+/** One group per machine, in the order the rows first name them, so the best search match leads. */
+export function groupItemsByMachine(input: {
+  readonly group: CommandPaletteGroup;
+  readonly environmentIdOf: (item: PaletteItems[number]) => EnvironmentId | null;
+  readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, CommandPaletteProjectLocation>;
+}): CommandPaletteGroup[] {
+  const itemsByEnvironment = new Map<EnvironmentId | null, Array<PaletteItems[number]>>();
+  for (const item of input.group.items) {
+    const environmentId = input.environmentIdOf(item);
+    const items = itemsByEnvironment.get(environmentId);
+    if (items) items.push(item);
+    else itemsByEnvironment.set(environmentId, [item]);
+  }
+  return [...itemsByEnvironment].map(([environmentId, items]) => {
+    const machine = environmentId ? input.locationByEnvironmentId.get(environmentId) : undefined;
+    return {
+      value: `${input.group.value}:${environmentId}`,
+      label: machine?.name ?? input.group.label,
+      ...(machine && { machine }),
+      items,
+    };
+  });
+}
+
+/** A project on one line, for a list whose headings already name the machine. */
+export function compactProjectItem<Item extends PaletteItems[number]>(
+  item: Item,
+  input: {
+    readonly project: CommandPaletteProject;
+    readonly location: CommandPaletteProjectLocation | undefined;
+    readonly current: boolean;
+  },
+): Item {
+  return {
+    ...item,
+    descriptionBelow: false,
+    description: input.current ? <T context="this project is the current one">Current</T> : null,
+    titleTrailingContent: (
+      <span className="max-w-1/2 min-w-0 truncate text-muted-foreground/70 text-xs">
+        {homeRelativePath(input.project.workspaceRoot, input.location?.homeDirectory ?? null)}
+      </span>
+    ),
+  };
+}
+
+function homeRelativePath(path: string, home: string | null): string {
+  if (!home || !path.startsWith(home)) return path;
+  const rest = path.slice(home.length);
+  return rest === "" || /^[\\/]/u.test(rest) ? `~${rest}` : path;
+}
+
 function ProjectLocationDescription(props: {
   readonly location: CommandPaletteProjectLocation | undefined;
   readonly workspaceRoot: string;
@@ -179,6 +250,9 @@ function ProjectLocationDescription(props: {
     kind: "remote",
     label: gt({ context: "machine location" })`Remote`,
     machine: "server",
+    name: "",
+    ownDevice: null,
+    homeDirectory: null,
   };
   return (
     <span className="flex min-w-0 items-center gap-1">

@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -16,6 +17,7 @@ const entities = vi.hoisted(() => ({
   projects: [] as ReadonlyArray<Project>,
   threads: [] as ReadonlyArray<Thread>,
   activeThread: undefined as Thread | undefined,
+  machines: [] as ReadonlyArray<{ readonly id: string; readonly name: string }>,
   handleNewThread: vi.fn(async () => undefined),
   preloadThreadPullRequestsPanel: vi.fn(),
 }));
@@ -49,6 +51,37 @@ vi.mock("../hooks/useHandleNewThread", async (original) => {
     }),
   };
 });
+vi.mock("../state/environments", async (original) => {
+  const actual = await original<typeof import("../state/environments")>();
+  return {
+    ...actual,
+    useEnvironments: () =>
+      entities.machines.length === 0
+        ? actual.useEnvironments()
+        : {
+            ...actual.useEnvironments(),
+            environments: entities.machines.map(({ id, name }) => ({
+              environmentId: id,
+              label: name,
+              connection: { phase: "connected" },
+              entry: {
+                target: {
+                  _tag: id === "local" ? "PrimaryConnectionTarget" : "BearerConnectionTarget",
+                  connectionId: id,
+                },
+              },
+              serverConfig: {
+                environment: { platform: { os: "linux", machine: "laptop" }, capabilities: {} },
+                settings: DEFAULT_SERVER_SETTINGS,
+                providers: [],
+                homeDirectory: "/work",
+              },
+            })),
+          },
+    usePrimaryEnvironmentId: () =>
+      entities.machines.length === 0 ? actual.usePrimaryEnvironmentId() : "local",
+  };
+});
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   useProjects: () => entities.projects,
@@ -66,6 +99,7 @@ function setup(state: Partial<typeof entities> = {}) {
   entities.projects = state.projects ?? [];
   entities.threads = state.threads ?? [];
   entities.activeThread = state.activeThread;
+  entities.machines = state.machines ?? [];
   entities.handleNewThread.mockClear();
   entities.preloadThreadPullRequestsPanel.mockClear();
 }
@@ -89,10 +123,10 @@ function setupThreadWithLinkedPullRequest() {
   setup({ threads: [thread], activeThread: thread });
 }
 
-function makeProject(title: string): Project {
+function makeProject(title: string, environmentId = "local"): Project {
   return {
     id: ProjectId.make(title),
-    environmentId: EnvironmentId.make("local"),
+    environmentId: EnvironmentId.make(environmentId),
     title,
     workspaceRoot: `/work/${title}`,
     repositoryIdentity: null,
@@ -203,6 +237,54 @@ describe("CommandPalette open intents", () => {
       expect(entities.handleNewThread).toHaveBeenCalledWith({
         environmentId: EnvironmentId.make("local"),
         projectId: ProjectId.make("lima"),
+      }),
+    );
+  });
+
+  it("groups New thread in... projects by machine and numbers them as shown", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    setup({
+      machines: [
+        { id: "local", name: "Desk" },
+        { id: "remote", name: "Attic" },
+      ],
+      projects: [
+        makeProject("attic-web", "remote"),
+        makeProject("server"),
+        makeProject("attic-api", "remote"),
+        makeProject("lima"),
+      ],
+    });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    const rows = () =>
+      [
+        ...document.querySelectorAll(
+          "[data-command-palette] :is([data-slot=command-group-label], [role=option])",
+        ),
+      ].map((row) => row.textContent);
+
+    openCommandPalette({ open: "new-thread-in" });
+    await expect
+      .poll(rows)
+      .toEqual([
+        "DeskLocal",
+        "LAlima~/limaCtrl1",
+        "SRserver~/serverCtrl2",
+        "Attic",
+        "AWattic-web~/attic-webCtrl3",
+        "AAattic-api~/attic-apiCtrl4",
+      ]);
+
+    await userEvent.fill(page.getByPlaceholder("Search projects or machines..."), "attic");
+    await expect
+      .poll(rows)
+      .toEqual(["Attic", "AWattic-web~/attic-webCtrl1", "AAattic-api~/attic-apiCtrl2"]);
+    await userEvent.keyboard("{Control>}2{/Control}");
+
+    await vi.waitFor(() =>
+      expect(entities.handleNewThread).toHaveBeenCalledWith({
+        environmentId: EnvironmentId.make("remote"),
+        projectId: ProjectId.make("attic-api"),
       }),
     );
   });

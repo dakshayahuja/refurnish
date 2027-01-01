@@ -274,6 +274,9 @@ import {
   buildNewThreadInProjectItems,
   NEW_THREAD_NO_PROJECT_VALUE,
   buildProjectSearchItems,
+  compactProjectItem,
+  groupItemsByMachine,
+  orderItemsByMachine,
 } from "./CommandPaletteProjectItems";
 import {
   CommandPaletteSubmitButton,
@@ -399,7 +402,10 @@ export function CommandPaletteDialog(props: {
             ? gt`Search project contents`
             : gt`Command palette`
       }
-      className={cn("overflow-hidden", props.mode === "content" && "h-105")}
+      className={cn(
+        "overflow-hidden has-data-tall-panel:max-h-180",
+        props.mode === "content" && "h-105",
+      )}
       data-command-palette="true"
       data-palette-mode={props.mode}
       data-testid="command-palette"
@@ -1118,13 +1124,40 @@ function OpenCommandPaletteDialog(props: {
     rowOrderKey("new-thread-in"),
     true,
   );
+  const pickerProjectByValue = new Map(
+    pickerProjects.map((project) => [
+      `new-thread-in:${project.environmentId}:${project.id}`,
+      project,
+    ]),
+  );
+  const pickerItemEnvironmentId = (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) =>
+    item.value === NEW_THREAD_NO_PROJECT_VALUE
+      ? scratchTargetEnvironmentId
+      : (pickerProjectByValue.get(item.value)?.environmentId ?? null);
+  const pickerSpansMachines =
+    new Set(openingOrderThreadItems.map(pickerItemEnvironmentId)).size > 1;
+  const currentPickerProject =
+    currentProjectId === null
+      ? null
+      : (projectPickerEntries.find((entry) => entry.isPreferred)?.targetProject ?? null);
+  const machineOrderThreadItems = pickerSpansMachines
+    ? orderItemsByMachine({
+        items: openingOrderThreadItems,
+        environmentIdOf: pickerItemEnvironmentId,
+        leading: [
+          ...(currentPickerProject ? [currentPickerProject.environmentId] : []),
+          primaryEnvironmentId,
+        ],
+        lastValue: NEW_THREAD_NO_PROJECT_VALUE,
+      })
+    : openingOrderThreadItems;
   // Root search suggestions copy these numbers; the picker renumbers its shown rows below.
   const projectJumpItems = new Map(
     enumerateCommandPaletteItems(
-      openingOrderThreadItems.filter((item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE),
+      machineOrderThreadItems.filter((item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE),
     ).map((item) => [item.value, item] as const),
   );
-  const projectThreadItems = openingOrderThreadItems.map(
+  const projectThreadItems = machineOrderThreadItems.map(
     (item) => projectJumpItems.get(item.value) ?? item,
   );
 
@@ -2317,19 +2350,43 @@ function OpenCommandPaletteDialog(props: {
     });
   };
   // Jump shortcuts number the project rows as shown, so a pin cannot move a number to another row.
-  const filteredGroups = searchedGroups.map((group) => {
-    if (group.value !== NEW_THREAD_IN_GROUP) return group;
+  const filteredGroups = searchedGroups.flatMap((searchedGroup) => {
+    if (searchedGroup.value !== NEW_THREAD_IN_GROUP) return [searchedGroup];
+    const groups = pickerSpansMachines
+      ? groupItemsByMachine({
+          group: searchedGroup,
+          environmentIdOf: pickerItemEnvironmentId,
+          locationByEnvironmentId: projectEnvironmentLocationById,
+        })
+      : [searchedGroup];
     const jumpItems = new Map(
       enumerateCommandPaletteItems(
-        group.items.filter(
-          (item): item is CommandPaletteActionItem =>
-            item.kind === "action" &&
-            item.value !== NEW_THREAD_NO_PROJECT_VALUE &&
-            item.value !== addProjectAction.value,
-        ),
+        groups
+          .flatMap((group) => group.items)
+          .filter(
+            (item): item is CommandPaletteActionItem =>
+              item.kind === "action" &&
+              item.value !== NEW_THREAD_NO_PROJECT_VALUE &&
+              item.value !== addProjectAction.value,
+          ),
       ).map((item) => [item.value, item] as const),
     );
-    return { ...group, items: group.items.map((item) => jumpItems.get(item.value) ?? item) };
+    return groups.map((group) => ({
+      ...group,
+      items: group.items.map((item) => {
+        const shown = jumpItems.get(item.value) ?? item;
+        const project = pickerProjectByValue.get(item.value);
+        return project
+          ? compactProjectItem(shown, {
+              project,
+              location: projectEnvironmentLocationById.get(project.environmentId),
+              current:
+                project.environmentId === currentPickerProject?.environmentId &&
+                project.id === currentPickerProject.id,
+            })
+          : shown;
+      }),
+    }));
   });
 
   function captureProjectViewCurrent(): () => boolean {
@@ -3165,13 +3222,16 @@ function OpenCommandPaletteDialog(props: {
       .find((item) => item.shortcutCommand === command),
   );
 
+  const isProjectPicker = !isBrowsing && currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP;
   const inputPlaceholder =
     workspaceFolder !== null
       ? gt`Choose a workspace folder`
       : newProjectFlow !== null
         ? gt`Project name`
-        : (remoteProjectInputPlaceholder(addProjectCloneFlow, messages) ??
-          getCommandPaletteInputPlaceholder(paletteMode, messages));
+        : isProjectPicker && pickerSpansMachines
+          ? gt`Search projects or machines...`
+          : (remoteProjectInputPlaceholder(addProjectCloneFlow, messages) ??
+            getCommandPaletteInputPlaceholder(paletteMode, messages));
   const isSubmenu = paletteMode === "submenu" || paletteMode === "submenu-browse";
   const handleSubmenuEscape = useStableCallback((): boolean => {
     if (!isSubmenu) return false;
@@ -3760,6 +3820,7 @@ function OpenCommandPaletteDialog(props: {
         onKeyDown: handleKeyDown,
       }}
       mode="none"
+      panelSize={isProjectPicker ? "project-list" : "list"}
       items={resultRows.itemValues}
       virtualized
       onItemHighlighted={(value, eventDetails) => {
@@ -3775,6 +3836,7 @@ function OpenCommandPaletteDialog(props: {
             resultListRef.current,
             rowIndex,
             eventDetails.index === 0,
+            resultRows.rows[0]?.kind === "label" && resultRows.rows[0].machine !== undefined,
           );
         }
       }}

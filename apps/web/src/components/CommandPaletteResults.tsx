@@ -13,6 +13,7 @@ import { shortcutLabelForCommand } from "../keybindings";
 import {
   type CommandPaletteActionItem,
   type CommandPaletteGroup,
+  type CommandPaletteMachine,
   type CommandPaletteRow,
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
@@ -27,6 +28,7 @@ import {
   CommandShortcut,
 } from "./ui/command";
 import { getVirtualizedScrollFadeClassName } from "./ui/scroll-area";
+import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { Spinner } from "./ui/spinner";
 import { SearchMatchHintLine, ThreadSearchMatchExcerpt } from "./ThreadSearchMatch";
@@ -91,10 +93,14 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
   );
 }
 
+// A row scrolled to exactly this far down sits right under its machine's heading.
+const HELD_HEADING_HEIGHT = 32;
+
 export function scrollCommandPaletteRowIntoView(
   list: LegendListRef | null,
   rowIndex: number,
   isFirstItem: boolean,
+  hasHeldHeading = false,
 ) {
   if (isFirstItem) {
     void list?.scrollToOffset({ offset: 0, animated: false });
@@ -103,7 +109,7 @@ export function scrollCommandPaletteRowIntoView(
   void list?.scrollIndexIntoView({
     index: rowIndex,
     animated: false,
-    viewportMargin: { start: 24, end: 24 },
+    viewportMargin: { start: hasHeldHeading ? HELD_HEADING_HEIGHT : 24, end: 24 },
   });
 }
 
@@ -115,10 +121,15 @@ function commandPaletteRowsAreEqual(previous: CommandPaletteRow, next: CommandPa
       previous.kind === "label" &&
       next.kind === "label" &&
       previous.label === next.label &&
+      previous.machine === next.machine &&
       previous.first === next.first
     );
   }
-  return previous.item === next.item && previous.itemIndex === next.itemIndex;
+  return (
+    previous.item === next.item &&
+    previous.itemIndex === next.itemIndex &&
+    previous.machineRow === next.machineRow
+  );
 }
 
 interface CommandPaletteVirtualizedResultsProps extends Omit<
@@ -165,6 +176,10 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
     return <CommandPaletteEmptyState {...props} />;
   }
 
+  const machineRowIndices = props.rows.flatMap((row, index) =>
+    row.kind === "label" && row.machine ? [index] : [],
+  );
+
   return (
     <CommandListVirtualized
       onMouseMove={props.onInteract}
@@ -174,6 +189,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
       <LegendList<CommandPaletteRow>
         ref={scrollRef}
         data={props.rows}
+        stickyHeaderIndices={machineRowIndices}
         initialScrollOffset={0}
         keyExtractor={(row) => row.key}
         itemsAreEqual={commandPaletteRowsAreEqual}
@@ -181,22 +197,31 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
         extraData={rowInputs}
         renderItem={({ item: row }) =>
           row.kind === "label" ? (
-            <div className={row.first ? undefined : "pt-1.5"}>
-              <CommandListHeading>{row.label}</CommandListHeading>
-            </div>
+            row.machine ? (
+              <div className="rounded-lg bg-popover">
+                <div className="rounded-lg bg-foreground/8">
+                  <CommandListHeading>
+                    <MachineHeading machine={row.machine} />
+                  </CommandListHeading>
+                </div>
+              </div>
+            ) : (
+              <div className={row.first ? undefined : "pt-1.5"}>
+                <CommandListHeading>{row.label}</CommandListHeading>
+              </div>
+            )
           ) : row.itemIndex === null ? (
             <DisabledCommandPaletteResultRow item={row.item} />
           ) : (
-            <HighlightableResultRow
-              index={row.itemIndex}
-              item={row.item}
-              keybindings={props.keybindings}
-              highlight={props.highlight}
-              isDefault={props.highlightsFirstRow && row.itemIndex === 0}
-              isPending={props.pendingItemValue === row.item.value}
-              onExecuteItem={onExecuteItem}
-              onHoverItem={onHoverItem}
-            />
+            <div className={cn(row.machineRow && "ps-4", row.machineRow === "last" && "pb-3")}>
+              <CommandPaletteResultRow
+                index={row.itemIndex}
+                item={row.item}
+                keybindings={props.keybindings}
+                isActive={props.highlightedItemValue === row.item.value}
+                onExecuteItem={onExecuteItem}
+              />
+            </div>
           )
         }
         estimatedItemSize={40}
@@ -205,14 +230,38 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
         onScroll={updateScrollFade}
         onReady={updateScrollFade}
         // Legend counts style padding (not class padding) in its size, end state and row positions.
-        style={{ paddingTop: 8, paddingBottom: 8 }}
+        // Rows would show in padding above a held heading.
+        style={{ paddingTop: machineRowIndices.length > 0 ? 0 : 8, paddingBottom: 8 }}
         contentContainerClassName="px-2"
         className={cn(
           "min-h-0 scroll-py-6 overflow-x-hidden overscroll-y-contain [&::-webkit-scrollbar-track]:my-2",
-          getVirtualizedScrollFadeClassName(scrollFade),
+          getVirtualizedScrollFadeClassName(
+            // The fade would wash out the heading held at the top.
+            machineRowIndices.length > 0 ? { ...scrollFade, top: false } : scrollFade,
+          ),
         )}
       />
     </CommandListVirtualized>
+  );
+}
+
+function MachineHeading({ machine }: { readonly machine: CommandPaletteMachine }) {
+  return (
+    <span className="flex items-center gap-2 text-sm">
+      <EnvironmentMachineIcon
+        aria-hidden
+        kind={machine.machine}
+        className="size-4 shrink-0 text-foreground"
+      />
+      <span className="truncate font-semibold text-foreground" dir={textDirection(machine.name)}>
+        {machine.name}
+      </span>
+      {machine.ownDevice ? (
+        <span className="shrink-0 font-normal text-muted-foreground text-xs">
+          {machine.ownDevice}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

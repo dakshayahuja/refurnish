@@ -8,15 +8,10 @@ import { useGT, useMessages } from "gt-react";
 
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useClientSettings } from "../hooks/useSettings";
-import {
-  getProjectOrderKey,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import { useProjects } from "../state/entities";
-import { usePrimaryEnvironmentId } from "../state/environments";
-import { environmentPresentations } from "../state/presentation";
-import { projectIconFallbacksByKeyAtom } from "../state/projects";
-import { sortLogicalProjectsByRanks, useProjectSortRanks } from "../hooks/useSidebarProjectGroups";
+import { isMacPlatform } from "../lib/utils";
+import { getProjectOrderKey } from "@t3tools/client-runtime/state/project-grouping";
+import { useProjects, useQuietThreadShells } from "../state/entities";
+import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { orderItemsByPreferredIds } from "./Sidebar.logic";
@@ -79,21 +74,30 @@ export function useEnvironmentLookups() {
     sources.map((source) => [source.environmentId, source.label] as const),
   );
   const projectEnvironmentLocationById = new Map(
-    sources.map(
-      (source) =>
-        [
-          source.environmentId,
-          {
-            kind: source.isLocal ? "local" : "remote",
-            label: source.isPrimary
-              ? gt({ context: "machine location" })`Local`
-              : source.isLocal
-                ? gt`${{ label: source.label }} (Local)`
-                : source.label,
-            machine: source.machine,
-          },
-        ] as const,
-    ),
+    environments.map((environment) => {
+      const isPrimary = environment.entry.target._tag === "PrimaryConnectionTarget";
+      const isLocal = isPrimary || isDesktopLocalConnectionTarget(environment.entry.target);
+      return [
+        environment.environmentId,
+        {
+          kind: isLocal ? "local" : "remote",
+          label: isPrimary
+            ? gt({ context: "machine location" })`Local`
+            : isLocal
+              ? gt`${{ label: environment.label }} (Local)`
+              : environment.label,
+          machine: resolveEnvironmentMachineKind(environment.serverConfig),
+          name: environment.label,
+          ownDevice: !isPrimary
+            ? null
+            : environment.serverConfig?.environment.platform.os === "darwin" &&
+                isMacPlatform(navigator.platform)
+              ? gt`This Mac`
+              : gt({ context: "machine location" })`Local`,
+          homeDirectory: environment.serverConfig?.homeDirectory ?? null,
+        },
+      ] as const;
+    }),
   );
   return { environmentLabelById, projectEnvironmentLocationById };
 }

@@ -275,7 +275,15 @@ export interface CommandPaletteSubmenuItem extends CommandPaletteItem {
 export interface CommandPaletteGroup {
   readonly value: string;
   readonly label: string;
+  readonly machine?: CommandPaletteMachine;
   readonly items: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
+}
+
+export interface CommandPaletteMachine {
+  readonly name: string;
+  readonly machine: EnvironmentMachineKind;
+  /** Words for the machine this app runs on, such as "This Mac". */
+  readonly ownDevice: string | null;
 }
 
 export interface CommandPaletteView {
@@ -332,6 +340,7 @@ export type CommandPaletteRow =
       readonly kind: "label";
       readonly key: string;
       readonly label: string;
+      readonly machine: CommandPaletteMachine | undefined;
       readonly first: boolean;
     }
   | {
@@ -339,6 +348,8 @@ export type CommandPaletteRow =
       readonly key: string;
       readonly item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
       readonly itemIndex: number | null;
+      /** Set under a machine heading; "last" leaves room before the next machine. */
+      readonly machineRow: "middle" | "last" | null;
     };
 
 export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGroup>) {
@@ -351,6 +362,7 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
         kind: "label",
         key: `group:${group.value}`,
         label: group.label,
+        machine: group.machine,
         first: rows.length === 0,
       });
     }
@@ -360,7 +372,13 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
         itemValues.push(item.value);
         rowIndexByItemIndex.push(rows.length);
       }
-      rows.push({ kind: "item", key: `${group.value}:${item.value}`, item, itemIndex });
+      rows.push({
+        kind: "item",
+        key: `${group.value}:${item.value}`,
+        item,
+        itemIndex,
+        machineRow: !group.machine ? null : item === group.items.at(-1) ? "last" : "middle",
+      });
     }
   }
   return { rows, itemValues, rowIndexByItemIndex };

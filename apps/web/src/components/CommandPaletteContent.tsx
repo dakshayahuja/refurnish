@@ -41,7 +41,7 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
   readonly inputAccessory?: ReactNode;
   readonly inputProps: ComponentProps<typeof CommandInput>;
   readonly pendingSelectionRef?: RefObject<PendingInputSelection | null>;
-  readonly panelSize?: "list" | "tall-list" | "fill";
+  readonly panelSize?: "list" | "tall-list" | "project-list" | "fill";
   readonly testId?: string;
 };
 
@@ -58,7 +58,11 @@ export function CommandPaletteContent({
   const inputDisabled = Boolean(inputProps.disabled);
   const mountedInputRef = useRef<HTMLInputElement | null>(null);
   return (
-    <div className="contents" data-testid={testId}>
+    <div
+      className="contents"
+      data-testid={testId}
+      data-tall-panel={panelSize === "project-list" || undefined}
+    >
       <Command {...commandProps}>
         <div className="relative">
           <CommandInput
@@ -80,7 +84,9 @@ export function CommandPaletteContent({
               ? "flex min-h-0 flex-1 flex-col"
               : panelSize === "tall-list"
                 ? "max-h-[min(34rem,76vh)]"
-                : "flex max-h-[min(28rem,70vh)] min-h-0 flex-col"
+                : panelSize === "project-list"
+                  ? "flex max-h-[min(42rem,76vh)] min-h-0 flex-col"
+                  : "flex max-h-[min(28rem,70vh)] min-h-0 flex-col"
           }
         >
           {children}

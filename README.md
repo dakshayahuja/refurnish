@@ -38,6 +38,11 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 - Section headings stand out: bold, with a line and more room above. Needs you is amber and Working is blue. A folded section is a quiet title without the line.
 - Settled chats are grouped by the day you settled them: Today, Yesterday, This week, then by month.
 
+**New thread in…**
+
+- Projects are grouped by machine, one line each, with the folder on the right. The machine of the open chat is first, then the one you are on. The heading stays at the top while you scroll.
+- Cmd+1 to Cmd+9 follow the order on screen. Type a machine's name to see only its projects.
+
 **Model menu**
 
 - The clock icon lists the models you used last, from every account. The one in use is first.
