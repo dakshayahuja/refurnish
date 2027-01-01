@@ -531,11 +531,11 @@ export function ComposerActivityPill({
     runId ??
     "active";
   const [toggle, setToggle] = useState<{ key: string; open: boolean } | null>(null);
-  // Switching between a card and an approval keeps the pill open. A notice opens only on request.
+  // Anything that waits on you opens by itself. A notice opens only on request.
   const expanded =
     toggle?.key === key
       ? toggle.open
-      : !faceNotice && (!!questionId || !!cardShown || !!attention || (!!approval && !!card));
+      : !faceNotice && (!!questionId || !!cardShown || !!attention || !!approval);
   const background = work?.background;
   const current =
     activity?.working && runId

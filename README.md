@@ -52,6 +52,7 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 **Chat**
 
 - Tables sit in a frame, with the copy button in the header.
+- An approval opens by itself above the message box, with **Decline** and **Approve** ready.
 - The box behind **Edit from here** is shorter. Undoing file changes is a checkbox that starts off.
 
 **Message box**
