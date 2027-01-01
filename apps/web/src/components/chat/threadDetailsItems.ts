@@ -105,35 +105,39 @@ export const THREAD_DETAILS_BLOCKS = [
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
   { id: "tasks", group: null, label: msg("Agent tasks") },
   { id: "usage", group: null, label: msg("Usage limits") },
-  { id: "context", group: null, label: msg("Context window") },
   {
     id: "machineLoad",
     group: null,
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
   },
+  { id: "context", group: null, label: msg("Context window") },
 ] as const;
 
 export type ThreadDetailsBlockId = (typeof THREAD_DETAILS_BLOCKS)[number]["id"];
 
 const DEFAULT_BLOCK_ORDER = THREAD_DETAILS_BLOCKS.map((block) => block.id);
 
-/** Saved order first; a block it never mentions, such as one added later, keeps its default neighbor. */
+/**
+ * Saved order first; a block it never mentions, such as one added later, keeps its default neighbor.
+ * Context is always last, wherever a saved order puts it.
+ */
 export function resolveThreadDetailsOrder(
   settings: Pick<ClientSettings, "threadDetailsOrder">,
 ): ReadonlyArray<ThreadDetailsBlockId> {
   const order = [
     ...new Set(
-      settings.threadDetailsOrder.filter((id): id is ThreadDetailsBlockId =>
-        DEFAULT_BLOCK_ORDER.includes(id as ThreadDetailsBlockId),
+      settings.threadDetailsOrder.filter(
+        (id): id is ThreadDetailsBlockId =>
+          id !== "context" && DEFAULT_BLOCK_ORDER.includes(id as ThreadDetailsBlockId),
       ),
     ),
   ];
   DEFAULT_BLOCK_ORDER.forEach((id, index) => {
-    if (order.includes(id)) return;
+    if (id === "context" || order.includes(id)) return;
     const previous = DEFAULT_BLOCK_ORDER[index - 1];
     order.splice(previous === undefined ? 0 : order.indexOf(previous) + 1, 0, id);
   });
-  return order;
+  return [...order, "context"];
 }
 
 /** Moves a block to where `target` is; an order equal to the default saves as `[]`. */

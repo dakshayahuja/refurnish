@@ -58,13 +58,19 @@ describe("thread details items", () => {
   it("orders blocks from the saved list, keeping unknown ids out and missing ones near their default neighbor", () => {
     expect(
       resolveThreadDetailsOrder({
-        threadDetailsOrder: ["relationships", "retired", "environment", "branch", "relationships"],
+        threadDetailsOrder: [
+          "relationships",
+          "context",
+          "retired",
+          "environment",
+          "branch",
+          "relationships",
+        ],
       }),
     ).toEqual([
       "relationships",
       "tasks",
       "usage",
-      "context",
       "machineLoad",
       "environment",
       "workspace",
@@ -75,6 +81,7 @@ describe("thread details items", () => {
       "repositories",
       "servers",
       "automations",
+      "context",
     ]);
   });
 

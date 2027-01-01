@@ -177,11 +177,13 @@ export function ThreadDetailsBlocks(props: {
                   data-thread-details-block-id={block.id}
                   className="group/block relative has-[>div:last-child:empty]:hidden has-[>button[data-dragging]]:opacity-40"
                 >
-                  <BlockGrip
-                    block={block}
-                    inset={isCard ? "section" : "row"}
-                    disabled={hiddenWhileDragging.has(block.id)}
-                  />
+                  {block.id === "context" ? null : (
+                    <BlockGrip
+                      block={block}
+                      inset={isCard ? "section" : "row"}
+                      disabled={hiddenWhileDragging.has(block.id)}
+                    />
+                  )}
                   <div
                     data-thread-details-block
                     className={isCard ? "flex flex-col gap-1.5" : undefined}

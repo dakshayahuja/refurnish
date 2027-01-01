@@ -125,12 +125,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         "repositories",
         "scripts",
         "usage",
-        "context",
         "machineLoad",
         "servers",
         "automations",
         "relationships",
         "tasks",
+        "context",
       ]
     : savedOrder;
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
