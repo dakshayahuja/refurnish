@@ -107,7 +107,7 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
 }
 
 // A row scrolled to exactly this far down sits right under its machine's heading.
-const HELD_HEADING_HEIGHT = 36;
+const HELD_HEADING_HEIGHT = 41;
 
 export function scrollCommandPaletteRowIntoView(
   list: LegendListRef | null,
@@ -194,8 +194,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
   // item and the highlight, which each row subscribes to.
   const rowInputs = {
     keybindings: props.keybindings,
-    pendingItemValue: props.pendingItemValue,
-    highlightsFirstRow: props.highlightsFirstRow,
+    scrolled: scrollFade.top,
   };
 
   if (props.rows.length === 0) {
@@ -224,15 +223,17 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
         renderItem={({ item: row }) =>
           row.kind === "label" ? (
             row.machine ? (
-              <div className={cn(row.fold?.folded && "pb-3")}>
-                {/* Other rows scroll under the heading held at the top, so it needs a solid back. */}
-                <div className="rounded-lg bg-popover">
-                  <div className="rounded-lg bg-foreground/8">
-                    <CommandListHeading>
-                      <MachineHeading machine={row.machine} fold={row.fold} />
-                    </CommandListHeading>
-                  </div>
-                </div>
+              <div
+                className={cn(
+                  !row.first && "border-t border-border pt-1",
+                  row.fold?.folded && "pb-1",
+                  // Rows pass under the heading held at the top.
+                  scrollFade.top && "bg-background",
+                )}
+              >
+                <CommandListHeading>
+                  <MachineHeading machine={row.machine} fold={row.fold} />
+                </CommandListHeading>
               </div>
             ) : row.pills ? (
               <CommandListHeading>
@@ -257,13 +258,14 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
           ) : row.itemIndex === null ? (
             <DisabledCommandPaletteResultRow item={row.item} />
           ) : (
-            <div className={cn(row.machineRow && "ps-4", row.machineRow === "last" && "pb-3")}>
+            <div className={cn(row.machineRow === "last" && "pb-2")}>
               <CommandPaletteResultRow
                 index={row.itemIndex}
                 item={row.item}
                 keybindings={props.keybindings}
                 isActive={props.highlightedItemValue === row.item.value}
                 onExecuteItem={onExecuteItem}
+                indented={row.machineRow !== null}
               />
             </div>
           )
@@ -301,7 +303,7 @@ function MachineHeading({
       <EnvironmentMachineIcon
         aria-hidden
         kind={machine.machine}
-        className="size-4 shrink-0 text-foreground"
+        className="size-4 shrink-0 text-muted-foreground"
       />
       <span className="truncate font-semibold text-foreground" dir={textDirection(machine.name)}>
         {machine.name}
@@ -318,8 +320,8 @@ function MachineHeading({
     <button
       type="button"
       aria-expanded={!fold.folded}
-      // The whole band is the target, and the search input keeps the focus.
-      className="-mx-2 -my-1.5 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      // The whole line is the target, and the search input keeps the focus.
+      className="-mx-2 -my-1.5 flex h-9 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       onMouseDown={(event) => event.preventDefault()}
       onClick={fold.toggle}
     >
@@ -387,9 +389,11 @@ function PrefixedTitle({ prefix, name }: { prefix: string; name: string }) {
 function CommandPaletteResultContent({
   item,
   descriptionBelow,
+  indented = false,
 }: {
   item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
   descriptionBelow?: boolean;
+  indented?: boolean | undefined;
 }) {
   const { title } = item;
   const inlineDescription =
@@ -412,7 +416,7 @@ function CommandPaletteResultContent({
   return (
     <PickerRowContent
       variant="palette"
-      {...(item.keepTitleWhole && { className: "flex-initial" })}
+      className={cn(item.keepTitleWhole && "flex-initial", indented && "ms-6")}
       icon={item.icon}
       title={
         <>
@@ -463,7 +467,8 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   isPending?: boolean;
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
-  onHoverItem?: (value: string) => void;
+  /** Lines the icon up with the machine's name in its heading. */
+  indented?: boolean;
 }) {
   const shortcutLabel = props.item.shortcutCommand
     ? shortcutLabelForCommand(
@@ -501,7 +506,7 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
         props.onExecuteItem(props.item);
       }}
     >
-      <CommandPaletteResultContent item={props.item} />
+      <CommandPaletteResultContent item={props.item} indented={props.indented} />
       {props.item.titleTrailingContent}
       {props.isPending ? (
         <span className="inline-flex shrink-0">
