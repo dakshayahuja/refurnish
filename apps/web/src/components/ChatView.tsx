@@ -2269,6 +2269,16 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
+  const showComposerContextStrip =
+    // A side chat works in its parent's checkout, so its composer says so too.
+    (!embedded || activeThread?.lineage.sideChat === true) &&
+    shouldShowComposerContextStrip({
+      isDraftHeroState,
+      // Classic keeps the branch, worktree and machine row under the composer in every thread:
+      // its layout is built around that row, so the stock opt-in setting does not apply here.
+      persistInActiveThreads: true,
+      hasActiveProject: activeProject !== null && !showProviderSubagentBar,
+    });
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,

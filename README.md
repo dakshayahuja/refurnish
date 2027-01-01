@@ -64,6 +64,7 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 
 - It grows to 40% of the window height, up to 24 rem, before it scrolls. Two chats one above the other keep a smaller limit.
 - In a new chat, the message box no longer has a hard line under the text. It shades the same way as in other chats.
+- In a side chat, the row under the text shows the checkout or branch, as in the main chat. Both chats work in the same folder.
 
 ## Credits
 
