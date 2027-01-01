@@ -1,15 +1,12 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="logo/wordmark-dark.svg">
-  <img src="logo/wordmark-light.svg" alt="refurnish" height="56">
-</picture>
+# Alcove
 
-A different interface for the [T3 Code](https://t3.codes) desktop app. Your threads, agents and settings stay as they are.
+An unofficial custom frontend for the [T3 Code](https://t3.codes) desktop app, built on [refurnish](https://github.com/maria-rcks/refurnish) by Maria. Your threads, agents and settings stay as they are.
 
-refurnish is unofficial: it is based on T3 Code's source code, but it is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
+Alcove is based on T3 Code's source code, but it is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
 
-## What this fork adds
+## What Alcove adds
 
-This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/refurnish). The branch `dakshay` is her latest version with the changes below on top, and `main` is a copy of hers. Everything after this section is her README.
+This is a personal fork of refurnish. The branch `dakshay` is a recent version of refurnish with the changes below on top, and `main` is a copy of it. Everything from [About refurnish](#about-refurnish) on is Maria's README.
 
 **Tabs**
 
@@ -56,9 +53,21 @@ This is a personal fork of [maria-rcks/refurnish](https://github.com/maria-rcks/
 - It grows to 40% of the window height, up to 24 rem, before it scrolls. Two chats one above the other keep a smaller limit.
 - In a new chat, the message box no longer has a hard line under the text. It shades the same way as in other chats.
 
-The settled days, the recent models, the edit box, the table frame and the taller message box come from ideas in [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend). The run-out time was inspired by [Better T3](https://github.com/paolo-auletta/better-t3) and [T3 Usage Card](https://github.com/augiefra/t3-usage-card), and the effort bars by [Deepusleepy's model picker](https://github.com/Deepusleepy/t3code/tree/feat/model-picker-redesign).
+## Credits
 
-The install steps below install Maria's version, without these changes. To build this one, use the Node version in `package.json` and run this in a clone:
+| Project                                                                                                                | What Alcove takes from it                                                     |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [refurnish](https://github.com/maria-rcks/refurnish) by Maria                                                          | The base that everything here is built on                                     |
+| [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools, Inc.                                                       | The original app and its web interface                                        |
+| [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend)                                       | The settled days, recent models, edit box, table frame and taller message box |
+| [Better T3](https://github.com/paolo-auletta/better-t3) and [T3 Usage Card](https://github.com/augiefra/t3-usage-card) | The idea for the run-out time                                                 |
+| [Deepusleepy's model picker](https://github.com/Deepusleepy/t3code/tree/feat/model-picker-redesign)                    | The idea for the effort bars                                                  |
+
+[THIRD-PARTY.md](THIRD-PARTY.md) names the code that was adapted, with its licenses.
+
+## Build Alcove
+
+The steps under [Install](#install) install refurnish, without the changes above. To build Alcove, use the Node version in `package.json` and run this in a clone:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -105,7 +114,7 @@ Also:
 ## Install
 
 > [!NOTE]
-> These steps install Maria's version, not this fork. To build this fork, see [What this fork adds](#what-this-fork-adds).
+> These steps install refurnish, not Alcove. To build Alcove, see [Build Alcove](#build-alcove).
 
 > [!WARNING]
 > A custom frontend has full access to your T3 Code desktop app. It can read your conversations and projects, use your connected environments and run commands with your permissions. This one is experimental, and every update can change its code. The source is in this repository. Only install it if you trust the person behind it.
@@ -136,7 +145,7 @@ Set this up for me: https://mariasupersecretnewcustomfrontendt3codeexperiment.pa
 ## Update
 
 > [!NOTE]
-> This updates Maria's version. Do not run it on a folder that holds this fork: it replaces the build with hers. To update this fork, pull the `dakshay` branch and build it again.
+> This updates refurnish. Do not run it on a folder that holds Alcove: it replaces the build with refurnish. To update Alcove, pull the `dakshay` branch and build it again.
 
 ```sh
 bash ~/.local/share/classic-frontend/.classic/update.sh
