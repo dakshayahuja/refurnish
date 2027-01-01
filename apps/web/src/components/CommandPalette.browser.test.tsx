@@ -7,6 +7,7 @@ import { render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
 import { useCommandPaletteStore } from "../commandPaletteStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
+import { FOLDED_MACHINES_STORAGE_KEY } from "../hooks/useFoldedMachines";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { PINNED_PROJECT_ORDER_STORAGE_KEY } from "../hooks/usePinnedProjectOrder";
 import { makeThreadFixture } from "../test-fixtures";
@@ -354,6 +355,44 @@ describe("CommandPalette open intents", () => {
       "attic-web",
     ]);
     expect(entities.handleNewThread).not.toHaveBeenCalled();
+  });
+
+  it("folds a machine's projects, skips them for shortcuts, and still finds them", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    setup({
+      machines: [
+        { id: "local", name: "Desk" },
+        { id: "remote", name: "Attic" },
+      ],
+      projects: [makeProject("lima"), makeProject("attic-web", "remote")],
+    });
+    removeLocalStorageItem(FOLDED_MACHINES_STORAGE_KEY);
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    const rows = () =>
+      [
+        ...document.querySelectorAll(
+          "[data-command-palette] :is([data-slot=command-group-label], [role=option])",
+        ),
+      ].map((row) => row.textContent);
+    openCommandPalette({ open: "new-thread-in" });
+
+    await userEvent.click(page.getByText("Desk", { exact: true }));
+    await expect.poll(rows).toEqual(["DeskLocal1", "Attic", "AWattic-web~/attic-webCtrl1"]);
+
+    const search = page.getByPlaceholder("Search projects or machines...");
+    await userEvent.fill(search, "lima");
+    await expect.poll(rows).toEqual(["DeskLocal", "LAlima~/limaCtrl1"]);
+    await userEvent.fill(search, "");
+    await expect.poll(rows).toEqual(["DeskLocal1", "Attic", "AWattic-web~/attic-webCtrl1"]);
+
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(entities.handleNewThread).toHaveBeenCalledWith({
+        environmentId: EnvironmentId.make("remote"),
+        projectId: ProjectId.make("attic-web"),
+      }),
+    );
+    removeLocalStorageItem(FOLDED_MACHINES_STORAGE_KEY);
   });
 
   it("lets Shift+Home and Shift+End select text in the search input", async () => {

@@ -42,7 +42,7 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 **New thread in…**
 
 - Pinned projects are pills at the top, up to three to a row, each with its machine's name. Drag a pill to change the order, which is kept on this machine only. Cmd+Shift+P, or the pin on a row, moves a project there or back at once.
-- The other projects are grouped by machine, one line each, with the folder on the right. The machine of the open chat is first, then the one you are on. The heading stays at the top while you scroll.
+- The other projects are grouped by machine, one line each, with the folder on the right. The machine of the open chat is first, then the one you are on. The heading stays at the top while you scroll. Click it to fold that machine's projects, which stay folded until you click again. A search looks in folded machines too.
 - Cmd+1 to Cmd+9 follow the order on screen. Type a machine's name to see only its projects, pinned ones included.
 
 **Model menu**

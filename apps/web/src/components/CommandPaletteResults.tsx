@@ -14,7 +14,7 @@ import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@d
 import { CSS as DragCSS } from "@dnd-kit/utilities";
 import { type ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
-import { ChevronRightIcon, PinIcon } from "~/classicIcons";
+import { ChevronDownIcon, ChevronRightIcon, PinIcon } from "~/classicIcons";
 import { Fragment, memo, type RefObject, useState } from "react";
 import { T } from "gt-react";
 import { createStore, useStore } from "zustand";
@@ -23,6 +23,7 @@ import { textDirection } from "~/textDirection";
 import { shortcutLabelForCommand } from "../keybindings";
 import {
   type CommandPaletteActionItem,
+  type CommandPaletteFold,
   type CommandPaletteGroup,
   type CommandPaletteMachine,
   type CommandPaletteRow,
@@ -134,6 +135,8 @@ function commandPaletteRowsAreEqual(previous: CommandPaletteRow, next: CommandPa
       next.kind === "label" &&
       previous.label === next.label &&
       previous.machine === next.machine &&
+      previous.fold?.folded === next.fold?.folded &&
+      previous.fold?.count === next.fold?.count &&
       previous.pills === next.pills &&
       previous.first === next.first
     );
@@ -221,10 +224,10 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
         renderItem={({ item: row }) =>
           row.kind === "label" ? (
             row.machine ? (
-              <div className="rounded-lg bg-popover">
+              <div className={cn("rounded-lg bg-popover", row.fold?.folded && "pb-1.5")}>
                 <div className="rounded-lg bg-foreground/8">
                   <CommandListHeading>
-                    <MachineHeading machine={row.machine} />
+                    <MachineHeading machine={row.machine} fold={row.fold} />
                   </CommandListHeading>
                 </div>
               </div>
@@ -283,9 +286,15 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
   );
 }
 
-function MachineHeading({ machine }: { readonly machine: CommandPaletteMachine }) {
-  return (
-    <span className="flex items-center gap-2 text-sm">
+function MachineHeading({
+  machine,
+  fold,
+}: {
+  readonly machine: CommandPaletteMachine;
+  readonly fold: CommandPaletteFold | undefined;
+}) {
+  const content = (
+    <>
       <EnvironmentMachineIcon
         aria-hidden
         kind={machine.machine}
@@ -299,7 +308,32 @@ function MachineHeading({ machine }: { readonly machine: CommandPaletteMachine }
           {machine.ownDevice}
         </span>
       ) : null}
-    </span>
+    </>
+  );
+  if (!fold) return <span className="flex items-center gap-2 text-sm">{content}</span>;
+  return (
+    <button
+      type="button"
+      aria-expanded={!fold.folded}
+      // The whole band is the target, and the search input keeps the focus.
+      className="-mx-2 -my-1.5 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={fold.toggle}
+    >
+      {content}
+      {fold.folded ? (
+        <span className="ms-auto shrink-0 font-normal text-muted-foreground text-xs tabular-nums">
+          {fold.count}
+        </span>
+      ) : null}
+      <ChevronDownIcon
+        aria-hidden
+        className={cn(
+          "size-3.5 shrink-0 text-muted-foreground transition-transform",
+          fold.folded ? "-rotate-90" : "ms-auto",
+        )}
+      />
+    </button>
   );
 }
 

@@ -160,6 +160,7 @@ import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-targ
 import { useNewProject } from "../hooks/useNewProject";
 import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
+import { useFoldedMachines } from "../hooks/useFoldedMachines";
 import { usePinnedProjectOrder } from "../hooks/usePinnedProjectOrder";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
@@ -1151,6 +1152,12 @@ function OpenCommandPaletteDialog(props: {
     pickerItemPinRank(item) === -1 ? pickerItemEnvironmentId(item) : PINNED_SECTION;
   const pickerSpansMachines =
     new Set(openingOrderThreadItems.map(pickerItemEnvironmentId)).size > 1;
+  const { foldedMachines, toggleMachine } = useFoldedMachines();
+  const isFolded = (section: ProjectSection) =>
+    pickerSpansMachines &&
+    section !== null &&
+    section !== PINNED_SECTION &&
+    foldedMachines.has(section);
   const currentPickerProject =
     currentProjectId === null
       ? null
@@ -1171,7 +1178,9 @@ function OpenCommandPaletteDialog(props: {
   // Root search suggestions copy these numbers; the picker renumbers its shown rows below.
   const projectJumpItems = new Map(
     enumerateCommandPaletteItems(
-      sectionOrderThreadItems.filter((item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE),
+      sectionOrderThreadItems.filter(
+        (item) => item.value !== NEW_THREAD_NO_PROJECT_VALUE && !isFolded(pickerItemSection(item)),
+      ),
     ).map((item) => [item.value, item] as const),
   );
   const projectThreadItems = sectionOrderThreadItems.map(
@@ -2357,25 +2366,26 @@ function OpenCommandPaletteDialog(props: {
     },
     messages,
   );
-  const markSearchInteracted = () => {
-    if (!threadSearchQuery || heldSearch !== null) return;
-    // The combobox keeps the highlighted index. A new phrase above it would change what Enter opens.
-    const phrases = searchedGroups.find((group) => group.value === "threads-message-phrases");
-    setHeldSearch({
-      query: threadSearchQuery,
-      phraseValues: new Set(phrases?.items.map((item) => item.value)),
-    });
-  };
-  // Jump shortcuts number the project rows as shown, so a pin cannot move a number to another row.
+  // Jump shortcuts number the project rows as shown.
   const filteredGroups = searchedGroups.flatMap((searchedGroup) => {
     if (searchedGroup.value !== NEW_THREAD_IN_GROUP) return [searchedGroup];
+    const isSearching = deferredQuery.trim().length > 0;
     const groups = pickerSpansMachines
       ? groupItemsBySection({
           group: searchedGroup,
           // A search lists every match under its machine, so a machine's name finds all of it.
-          sectionOf: deferredQuery.trim().length > 0 ? pickerItemEnvironmentId : pickerItemSection,
+          sectionOf: isSearching ? pickerItemEnvironmentId : pickerItemSection,
           locationByEnvironmentId: projectEnvironmentLocationById,
           pinnedLabel: gt`Pinned`,
+          isProject: (item) => pickerProjectByValue.has(item.value),
+          // A search shows its matches even under a folded machine.
+          foldOf: (environmentId) =>
+            isSearching
+              ? null
+              : {
+                  folded: isFolded(environmentId),
+                  toggle: () => toggleMachine(environmentId),
+                },
         })
       : [searchedGroup];
     const jumpItems = new Map(
@@ -3389,10 +3399,14 @@ function OpenCommandPaletteDialog(props: {
       event.keyCode !== 229 &&
       (command === "chat.new" ||
         command === "chat.newLocal" ||
-        command === "chat.newWithoutProject" ||
-        (command !== null && THREAD_ACTION_COMMANDS.has(command)));
-    if (isJump && deferredQuery !== query) flushSync(() => setEnteredSearch(searchState));
-    const matchingItem = isJump || runsListedItem ? findShortcutItem(command) : undefined;
+        command === "chat.newWithoutProject");
+    const matchingItem =
+      isJump || isNewThread
+        ? displayedGroups
+            .flatMap((group) => group.items)
+            .concat(isNewThread && isProjectPicker ? projectThreadItems : [])
+            .find((item) => item.shortcutCommand === command)
+        : undefined;
     if (isJump || matchingItem) {
       (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
       event.preventDefault();

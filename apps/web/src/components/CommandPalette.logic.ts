@@ -280,9 +280,17 @@ export interface CommandPaletteGroup {
   readonly label: string;
   /** Names the group in a heading that stays at the top while its rows scroll. */
   readonly machine?: CommandPaletteMachine;
+  /** Set when the heading folds its rows; a folded group lists no items. */
+  readonly fold?: CommandPaletteFold;
   /** Shows the items as pills, side by side. */
   readonly pills?: boolean;
   readonly items: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
+}
+
+export interface CommandPaletteFold {
+  readonly folded: boolean;
+  readonly count: number;
+  readonly toggle: () => void;
 }
 
 export interface CommandPaletteMachine {
@@ -347,6 +355,7 @@ export type CommandPaletteRow =
       readonly key: string;
       readonly label: string;
       readonly machine: CommandPaletteMachine | undefined;
+      readonly fold: CommandPaletteFold | undefined;
       readonly pills: boolean;
       readonly first: boolean;
     }
@@ -378,6 +387,7 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
         key: `group:${group.value}`,
         label: group.label,
         machine: group.machine,
+        fold: group.fold,
         pills: group.pills ?? false,
         first: rows.length === 0,
       });

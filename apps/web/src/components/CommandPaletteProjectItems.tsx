@@ -11,6 +11,7 @@ import type { Project } from "../types";
 import {
   buildCommandPaletteProjectMetadata,
   buildProjectActionItems,
+  type CommandPaletteFold,
   type CommandPaletteGroup,
   type CommandPaletteItemPin,
   type CommandPaletteMachine,
@@ -197,6 +198,9 @@ export function groupItemsBySection(input: {
   readonly sectionOf: (item: PaletteItems[number]) => ProjectSection;
   readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, CommandPaletteProjectLocation>;
   readonly pinnedLabel: string;
+  /** Leaves "No project" out of a folded machine's count. */
+  readonly isProject: (item: PaletteItems[number]) => boolean;
+  readonly foldOf: (environmentId: EnvironmentId) => Omit<CommandPaletteFold, "count"> | null;
 }): CommandPaletteGroup[] {
   const itemsBySection = new Map<ProjectSection, Array<PaletteItems[number]>>();
   for (const item of input.group.items) {
@@ -211,11 +215,13 @@ export function groupItemsBySection(input: {
       return { value, label: input.pinnedLabel, pills: true, items };
     }
     const machine = section ? input.locationByEnvironmentId.get(section) : undefined;
+    const fold = section && machine ? input.foldOf(section) : null;
     return {
       value,
       label: machine?.name ?? input.group.label,
       ...(machine && { machine }),
-      items,
+      ...(fold && { fold: { ...fold, count: items.filter(input.isProject).length } }),
+      items: fold?.folded ? [] : items,
     };
   });
 }
