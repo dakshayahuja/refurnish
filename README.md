@@ -41,7 +41,7 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 
 **A chat's menu**
 
-- It is shorter. **Open**, **Copy** and **Move** hold the new tab and splits, the things to copy, and the moves to another project or machine.
+- It is shorter. **Open**, **Copy** and **Move** hold the new tab, splits and pop-out window, the things to copy, and the moves to another project or machine.
 
 **New thread in…**
 

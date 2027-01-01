@@ -10,6 +10,7 @@ type WorkspaceMenuId = "workspace:open" | "workspace:tab" | "workspace:right" | 
 /**
  * Shows a thread's menu with an Open submenu at the top of its second group. `onScreen` is the chat
  * in the main view, null without one, and undefined on a phone-sized window, which has no tabs.
+ * The menu's own pop-out item moves into the submenu.
  */
 export function showWithWorkspaceItems(
   api: LocalApi,
@@ -21,6 +22,7 @@ export function showWithWorkspaceItems(
     ...place: Tail<Parameters<LocalApi["contextMenu"]["show"]>>
   ) => {
     if (onScreen === undefined) return api.contextMenu.show<Id | WorkspaceMenuId>(items, ...place);
+    const popout = items.find((item) => item.id === "popout");
     const open: ContextMenuItem<Id | WorkspaceMenuId> = {
       id: "workspace:open",
       label: resolve(msg({ context: "submenu, where to open the chat" })`Open`),
@@ -42,6 +44,7 @@ export function showWithWorkspaceItems(
                 icon: "split-down",
               },
             ]),
+        ...(popout ? [{ ...popout, separatorBefore: false }] : []),
       ],
     };
     const secondGroup = items.findIndex((item) => item.separatorBefore);
@@ -52,6 +55,7 @@ export function showWithWorkspaceItems(
         open,
         ...items
           .slice(at)
+          .filter((item) => item !== popout)
           .map((item, index) => (index === 0 ? { ...item, separatorBefore: false } : item)),
       ],
       ...place,
