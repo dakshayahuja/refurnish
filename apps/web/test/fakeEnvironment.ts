@@ -723,6 +723,12 @@ export function publishSettled(id: string): void {
   publishSnapshots();
 }
 
+/** Tells the app about a thread that started meanwhile. */
+export function publishThread(thread: FakeThread): void {
+  threads = [...threads, thread];
+  publishSnapshots();
+}
+
 /** Commands the app dispatched to the environment, oldest first. */
 export function dispatchedCommands(): ReadonlyArray<OrchestrationV2Command> {
   return dispatched;

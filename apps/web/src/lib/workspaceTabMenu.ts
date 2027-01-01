@@ -1,9 +1,17 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { threadKey as shellThreadKey } from "@t3tools/client-runtime/state/entities";
 import type { ContextMenuItem, LocalApi, ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
-import { useWorkspaceTabsStore } from "../workspaceTabsStore";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { environmentThreadShells } from "../state/threads";
+import {
+  leavePanelTab,
+  shownTab,
+  type SplitDirection,
+  useWorkspaceTabsStore,
+} from "../workspaceTabsStore";
 
 type WorkspaceMenuId = "workspace:open" | "workspace:tab" | "workspace:right" | "workspace:down";
 
@@ -67,23 +75,47 @@ type Tail<List extends readonly unknown[]> = List extends readonly [unknown, ...
   ? Rest
   : never;
 
-/** Runs one of those items. False for an item of the thread's own menu. */
+/**
+ * Puts a chat on the second side, and leaves the chat used before it on the first. Without one it
+ * asks for the second chat, and returns false.
+ */
+export function splitWorkspaceChat(
+  { threadKey, title }: { readonly threadKey: string; readonly title: string },
+  direction: SplitDirection,
+): boolean {
+  const { tabs, recentIds, openSplit, showTab } = useWorkspaceTabsStore.getState();
+  const hidden = appAtomRegistry.get(environmentThreadShells.hiddenThreadKeysAtom);
+  const stays = tabs.filter((tab) => {
+    const ref = parseScopedThreadKey(tab.threadKey);
+    return tab.threadKey !== threadKey && ref !== null && !hidden.has(shellThreadKey(ref));
+  });
+  const left = shownTab({ tabs: stays, recentIds }, false);
+  if (left === undefined) {
+    useWorkspaceTabsStore.setState({ picking: direction });
+    return false;
+  }
+  leavePanelTab(threadKey);
+  showTab(left.id);
+  openSplit({ threadKey, title }, direction);
+  return true;
+}
+
+/**
+ * Runs one of those items. `onShow` opens the chat, which then has the keys. False for an item of
+ * the thread's own menu.
+ */
 export function runWorkspaceItem(
   id: string,
   threadRef: ScopedThreadRef,
   title: string,
-  onScreen: string | null,
+  onShow: () => void,
 ): id is WorkspaceMenuId {
   if (!id.startsWith("workspace:")) return false;
   const threadKey = scopedThreadKey(threadRef);
-  const store = useWorkspaceTabsStore.getState();
   if (id === "workspace:tab") {
-    store.addChatTab({ threadKey, title });
-    return true;
+    useWorkspaceTabsStore.getState().addChatTab({ threadKey, title });
+  } else if (splitWorkspaceChat({ threadKey, title }, id === "workspace:down" ? "down" : "right")) {
+    onShow();
   }
-  const direction = id === "workspace:down" ? "down" : "right";
-  // The chat on screen needs a second one to split with, so it asks which.
-  if (threadKey === onScreen) useWorkspaceTabsStore.setState({ picking: direction });
-  else store.openSplit({ threadKey, title }, direction);
   return true;
 }

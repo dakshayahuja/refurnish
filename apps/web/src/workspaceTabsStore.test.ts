@@ -11,6 +11,8 @@ import {
   leavePanelTab,
   MAX_CHAT_TABS,
   panelTabId,
+  shownTab,
+  sideTabs,
   takeClosedChat,
   useWorkspaceTabsStore,
 } from "./workspaceTabsStore";
@@ -39,8 +41,9 @@ describe("workspace tabs", () => {
     useWorkspaceTabsStore.setState({
       tabs: [],
       recentIds: [],
-      panelView: null,
+      panelViews: [],
       split: null,
+      secondUsed: false,
       main: null,
       closed: [],
     });
@@ -78,9 +81,12 @@ describe("workspace tabs", () => {
     preview("f");
     store.showMain({ threadKey: key("f"), draft: false });
     store.openSplit({ threadKey: key("g"), title: "g" }, "right");
+    expect(names()).toEqual(["e", "b", "new", "d", "f", "g"]);
+    // Each side has a preview of its own.
     store.showMain({ threadKey: key("g"), draft: false });
     preview("h");
-    expect(names()).toEqual(["e", "b", "new", "d", "f", "g", "h"]);
+    preview("i");
+    expect(names()).toEqual(["e", "b", "new", "d", "f", "g", "i"]);
   });
 
   it("keeps the chat on screen when something is sent to its side chat", () => {
@@ -173,7 +179,7 @@ describe("workspace tabs", () => {
       useRightPanelStore.getState().openTerminal(ref("a"), "t1"),
     );
     expect(panel("a")).toMatchObject({ isOpen: true, maximized: true });
-    leavePanelTab();
+    leavePanelTab(scopedThreadKey(ref("a")));
     expect(panel("a").isOpen).toBe(false);
     expect(panel("a").maximized).toBeUndefined();
   });
@@ -186,7 +192,7 @@ describe("workspace tabs", () => {
     enterPanelTab(ref("a"), "terminal:t2", () =>
       useRightPanelStore.getState().openTerminal(ref("a"), "t2"),
     );
-    leavePanelTab();
+    leavePanelTab(scopedThreadKey(ref("a")));
     expect(panel("a")).toMatchObject({ isOpen: true, activeSurfaceId: "diff" });
     expect(panel("a").maximized).toBeUndefined();
   });
@@ -196,39 +202,103 @@ describe("workspace tabs", () => {
       useRightPanelStore.getState().openTerminal(ref("a"), "t1"),
     );
     useRightPanelStore.getState().closeSurface(ref("a"), "terminal:t1");
-    leavePanelTab();
+    leavePanelTab(scopedThreadKey(ref("a")));
     expect(panel("a").maximized).toBeUndefined();
     expect(panelTabId(scopedThreadKey(ref("a")), "terminal:t1")).toContain("terminal:t1");
   });
 
-  it("trades the two chats, and ends the split when a draft would become the second", () => {
-    const key = (id: string) => scopedThreadKey(ref(id));
-    const store = () => useWorkspaceTabsStore.getState();
-    store().showMain({ threadKey: key("a"), draft: false });
-    show("a");
-    store().openSplit({ threadKey: key("b"), title: "b" }, "down");
-    expect(store().recentIds.at(-1)).toContain("a");
-    store().showMain({ threadKey: key("b"), draft: false });
-    expect(store().split).toEqual({ threadKey: key("a"), direction: "down", size: 50 });
-    store().showMain({ threadKey: key("draft"), draft: true });
-    expect(store().split?.threadKey).toBe(key("a"));
-    store().showMain({ threadKey: key("a"), draft: false });
+  const key = (id: string) => scopedThreadKey(ref(id));
+  const store = () => useWorkspaceTabsStore.getState();
+  const route = (id: string, draft = false) => {
+    store().showMain({ threadKey: key(id), draft });
+    show(id, draft);
+  };
+  const sides = () =>
+    [false, true].map((second) =>
+      sideTabs(store().tabs, second).map((tab) => (tab.kind === "chat" ? tab.title : "panel")),
+    );
+  const shown = () => [false, true].map((second) => shownTab(store(), second)?.threadKey);
+  const save = async (state: object) => {
+    const { name, storage } = useWorkspaceTabsStore.persist.getOptions();
+    await storage!.setItem(name!, { state: state as never, version: 0 });
+    await useWorkspaceTabsStore.persist.rehydrate();
+  };
+
+  it("gives each side its own tabs, and one of them on screen", () => {
+    for (const id of ["a", "b", "c"]) route(id);
+    store().openSplit({ threadKey: key("c"), title: "c" }, "down");
+    // The chat the route names takes the side in use along.
+    expect(store()).toMatchObject({ split: { direction: "down", size: 50 }, secondUsed: true });
+    expect(sides()).toEqual([["a", "b"], ["c"]]);
+    expect(shown()).toEqual([key("b"), key("c")]);
+
+    route("d", true);
+    route("a");
+    expect(sides()).toEqual([
+      ["a", "b"],
+      ["c", "d"],
+    ]);
+    expect(shown()).toEqual([key("a"), key("d")]);
+    expect(store().secondUsed).toBe(false);
+
+    // Dropped in the background, it goes where it is put and stays out of sight.
+    store().addChatTab(
+      { threadKey: key("c"), title: "c" },
+      { second: false, beforeId: chatTabId(key("b")) },
+    );
+    expect(sides()).toEqual([["a", "c", "b"], ["d"]]);
+    expect(shown()).toEqual([key("a"), key("d")]);
+  });
+
+  it("moves a thread's tabs together, and ends the split with the last tab of a side", () => {
+    for (const id of ["a", "b"]) route(id);
+    enterPanelTab(ref("b"), "terminal:t1", () =>
+      useRightPanelStore.getState().openTerminal(ref("b"), "t1"),
+    );
+    store().openSplit({ threadKey: key("b"), title: "b" }, "right");
+    expect(sides()).toEqual([["a"], ["b", "panel"]]);
+    store().moveToSide(panelTabId(key("b"), "terminal:t1"), false, chatTabId(key("a")));
+    expect(sides()).toEqual([["b", "panel", "a"], []]);
+    expect(store()).toMatchObject({ split: null, secondUsed: false });
+
+    store().openSplit({ threadKey: key("b"), title: "b" }, "right");
+    store().closeChats([chatTabId(key("a"))]);
+    expect(sides()).toEqual([["b", "panel"], []]);
     expect(store().split).toBeNull();
+    // Its side is gone, so it comes back on the one that is left.
+    takeClosedChat(() => true);
+    expect(sides()).toEqual([["b", "panel", "a"], []]);
+  });
+
+  it("keeps every tab and the second chat of a split saved before sides had tabs", async () => {
+    const chat = (id: string) => ({
+      kind: "chat",
+      threadKey: key(id),
+      title: id,
+      draft: false,
+    });
+    const split = { direction: "down", size: 40 };
+    const view = { threadKey: key("a"), surfaceId: "diff", restore: { isOpen: true } };
+    await save({
+      tabs: [chat("a"), chat("b"), chat("c")],
+      recentIds: ["b", "a"].map((id) => chatTabId(key(id))),
+      panelView: view,
+      split: { ...split, threadKey: key("b") },
+    });
+    expect(sides()).toEqual([["a", "c"], ["b"]]);
+    expect(shown()).toEqual([key("a"), key("b")]);
+    expect(store()).toMatchObject({ split, panelViews: [view] });
+
+    await save({ tabs: [chat("a")], split: { ...split, threadKey: key("gone") } });
+    expect(shown()).toEqual([key("a"), key("gone")]);
   });
 
   it("survives a damaged save", async () => {
-    const { name, storage } = useWorkspaceTabsStore.persist.getOptions();
-    const damaged = {
+    await save({
       tabs: [null, { kind: "chat" }, { kind: "panel", threadKey: 3 }],
-      panelView: 7,
-      split: { threadKey: "x", size: "wide" },
-    };
-    await storage!.setItem(name!, { state: damaged as never, version: 0 });
-    await useWorkspaceTabsStore.persist.rehydrate();
-    expect(useWorkspaceTabsStore.getState()).toMatchObject({
-      tabs: [],
-      panelView: null,
-      split: null,
+      panelViews: [7],
+      split: { threadKey: "x", direction: "right", size: "wide" },
     });
+    expect(store()).toMatchObject({ tabs: [], panelViews: [], split: null });
   });
 });

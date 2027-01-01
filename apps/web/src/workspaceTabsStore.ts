@@ -26,19 +26,22 @@ export type WorkspaceTab =
       readonly title: string;
       /** Pinned tabs come first and close only one at a time. */
       readonly pinned?: boolean;
-      /** Opened to look at, so the next chat opened takes its place. There is only one. */
+      /** Opened to look at, so the next chat opened takes its place. Each side has at most one. */
       readonly preview?: boolean;
       /**
        * Seen open while its thread was not settled, so settling closes it. A thread opened when it
        * was settled already keeps its tab.
        */
       readonly closesOnSettle?: boolean;
+      /** On the second side of a split. All tabs of a thread are on the same side. */
+      readonly second?: boolean;
     }
   | {
       readonly id: string;
       readonly kind: "panel";
       readonly threadKey: string;
       readonly surfaceId: string;
+      readonly second?: boolean;
     };
 
 type ChatTab = Extract<WorkspaceTab, { kind: "chat" }>;
@@ -64,11 +67,10 @@ interface PanelView {
 
 export type SplitDirection = "right" | "down";
 
-/** A second chat beside the one the route shows. */
+/** Two sides, each with its own tabs. */
 export interface WorkspaceSplit {
-  readonly threadKey: string;
   readonly direction: SplitDirection;
-  /** The second chat's share of the workspace, in percent. */
+  /** The second side's share of the workspace, in percent. */
   readonly size: number;
 }
 
@@ -77,15 +79,18 @@ export const clampSplitSize = (size: number) =>
   Math.min(100 - MIN_SPLIT_SIZE, Math.max(MIN_SPLIT_SIZE, size));
 
 interface WorkspaceTabsState {
-  /** In strip order. */
+  /** In strip order, both sides together. */
   readonly tabs: readonly WorkspaceTab[];
   /** The latest last. */
   readonly closed: readonly ClosedChat[];
-  /** Tab ids, the latest shown last. */
+  /** Tab ids, the latest shown last. Each side shows its latest. */
   readonly recentIds: readonly string[];
-  readonly panelView: PanelView | null;
+  /** At most one for each thread. */
+  readonly panelViews: readonly PanelView[];
   readonly split: WorkspaceSplit | null;
-  /** The chat the route shows. */
+  /** The side used last is the second one. The route follows it. */
+  readonly secondUsed: boolean;
+  /** The chat the route shows, which is the one on the side in use. */
   readonly main: { readonly threadKey: string; readonly draft: boolean } | null;
   /** What the chat picker is open for. */
   readonly picking: "tab" | SplitDirection | null;
@@ -96,20 +101,26 @@ interface WorkspaceTabsState {
   /** Shows a thread as `showChat` does, and keeps its tab. */
   readonly keepChat: (chat: { threadKey: string; title: string }) => void;
   /**
-   * Adds a tab without leaving the chat on screen. With `beforeId` it goes before that tab, or last
+   * Adds a tab without leaving the chat on screen. With a `spot` it goes before that tab, or last
    * for null, also when the chat has a tab already.
    */
   readonly addChatTab: (
     chat: { threadKey: string; title: string },
-    beforeId?: string | null,
+    spot?: { readonly second: boolean; readonly beforeId: string | null },
   ) => void;
+  /** Shows a chat on the second side, which opens when there is none. */
   readonly openSplit: (
     chat: { threadKey: string; title: string },
     direction: SplitDirection,
   ) => void;
-  readonly changeSplit: (change: Partial<Pick<WorkspaceSplit, "direction" | "size">>) => void;
+  readonly changeSplit: (change: Partial<WorkspaceSplit>) => void;
+  /** Puts all tabs on one side. */
   readonly closeSplit: () => void;
-  /** One chat is never on screen twice: the second chat becoming the main one trades places. */
+  /** Shows a tab on the other side, before `beforeId` or last, with its thread's other tabs. */
+  readonly moveToSide: (id: string, second: boolean, beforeId?: string | null) => void;
+  /** Makes a tab the one its side shows. */
+  readonly showTab: (id: string) => void;
+  /** Records the chat the route shows, whose side becomes the one in use. */
   readonly showMain: (main: { threadKey: string; draft: boolean }) => void;
   readonly closeTabs: (ids: readonly string[]) => void;
   /** Closes chats the user chose to close, so they can be reopened. */
@@ -138,12 +149,48 @@ const withoutPreview = (tabs: readonly WorkspaceTab[], id: string) =>
     tab.id === id && tab.kind === "chat" && tab.preview ? { ...tab, preview: false } : tab,
   );
 
-/** `split` keeps its tab: it is on screen, however long ago it was opened. */
+type Sides = Pick<WorkspaceTabsState, "tabs" | "recentIds" | "split" | "secondUsed">;
+
+export const isSecond = (tab: WorkspaceTab) => tab.second === true;
+export const sideTabs = (tabs: readonly WorkspaceTab[], second: boolean) =>
+  tabs.filter((tab) => isSecond(tab) === second);
+
+export function shownTab(
+  { tabs, recentIds }: Pick<Sides, "tabs" | "recentIds">,
+  second: boolean,
+): WorkspaceTab | undefined {
+  const side = sideTabs(tabs, second);
+  const id = recentIds.findLast((entry) => side.some((tab) => tab.id === entry));
+  return side.find((tab) => tab.id === id) ?? side.at(-1);
+}
+
+/** The side a thread's tabs are on. One without tabs opens on the side in use. */
+export const sideOf = (
+  { tabs, split, secondUsed }: Pick<Sides, "tabs" | "split" | "secondUsed">,
+  threadKey: string,
+) => {
+  const tab = tabs.find((entry) => entry.threadKey === threadKey);
+  return split !== null && (tab === undefined ? secondUsed : isSecond(tab));
+};
+
+const onSide = (tab: WorkspaceTab, second: boolean) =>
+  isSecond(tab) === second ? tab : { ...tab, second };
+
+/** A split lasts while both of its sides have tabs. */
+function withBothSides<State extends Omit<Sides, "recentIds">>(state: State): State {
+  const second = sideTabs(state.tabs, true);
+  if (state.split !== null && second.length > 0 && second.length < state.tabs.length) return state;
+  if (state.split === null && second.length === 0 && !state.secondUsed) return state;
+  const merged = [...sideTabs(state.tabs, false), ...second.map((tab) => onSide(tab, false))];
+  return { ...state, tabs: pinnedFirst(merged), split: null, secondUsed: false };
+}
+
+/** What a side shows keeps its tab, however long ago it was opened. */
 export function withChatTab(
-  state: Pick<WorkspaceTabsState, "tabs" | "recentIds" | "split">,
+  state: Sides,
   chat: { threadKey: string; draft: boolean; title: string },
   preview = false,
-): Pick<WorkspaceTabsState, "tabs" | "recentIds"> {
+): Pick<Sides, "tabs" | "recentIds"> {
   const id = chatTabId(chat.threadKey);
   const recentIds = touched(state.recentIds, id);
   const current = state.tabs.find((tab) => tab.id === id);
@@ -156,22 +203,24 @@ export function withChatTab(
       recentIds,
     };
   }
+  const second = sideOf(state, chat.threadKey);
+  const added = { id, kind: "chat" as const, ...chat, preview, ...(second && { second }) };
   if (preview) {
-    const replaced = state.tabs.find((tab) => tab.kind === "chat" && tab.preview);
-    const tab = { id, kind: "chat" as const, ...chat, preview };
+    const replaced = sideTabs(state.tabs, second).find((tab) => tab.kind === "chat" && tab.preview);
     if (replaced !== undefined) {
       return {
-        tabs: state.tabs.map((entry) => (entry === replaced ? tab : entry)),
+        tabs: state.tabs.map((entry) => (entry === replaced ? added : entry)),
         recentIds: recentIds.filter((entry) => entry !== replaced.id),
       };
     }
   }
-  const tabs = [...state.tabs, { id, kind: "chat" as const, ...chat, preview }];
+  const tabs = [...state.tabs, added];
   const chats = tabs.filter((tab) => tab.kind === "chat" && !isPinned(tab));
   if (chats.length <= MAX_CHAT_TABS) return { tabs, recentIds };
+  const shown = [false, true].map((side) => shownTab({ tabs, recentIds }, side)?.threadKey);
   // More than one when tabs were unpinned.
   const dropped = chats
-    .filter((tab) => tab.threadKey !== state.split?.threadKey)
+    .filter((tab) => !shown.includes(tab.threadKey))
     .toSorted((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id))
     .slice(0, chats.length - MAX_CHAT_TABS);
   return {
@@ -180,45 +229,68 @@ export function withChatTab(
   };
 }
 
-/** The tab counts as used just before the one on screen, so it is not the first to be dropped. */
+/** The tab counts as used just before the one its side shows, so it is not the first to go. */
 function withBackgroundChatTab(
-  state: Pick<WorkspaceTabsState, "tabs" | "recentIds" | "split">,
+  state: Sides,
   { threadKey, title }: { threadKey: string; title: string },
 ) {
-  const shownId = state.recentIds.at(-1);
+  const shown = shownTab(state, sideOf(state, threadKey));
   const { tabs, recentIds } = withChatTab(state, { threadKey, title, draft: false });
   return {
     tabs: withoutPreview(tabs, chatTabId(threadKey)),
-    recentIds: shownId === undefined ? recentIds : touched(recentIds, shownId),
+    recentIds: shown === undefined ? recentIds : touched(recentIds, shown.id),
   };
 }
 
-export function withMain(
-  { main, split }: Pick<WorkspaceTabsState, "main" | "split">,
-  next: { threadKey: string; draft: boolean },
-): Pick<WorkspaceTabsState, "main" | "split"> {
-  if (split?.threadKey !== next.threadKey) return { main: next, split };
-  // The second chat cannot be an unsent one, so a draft that loses its place ends the split.
-  const trades = main !== null && !main.draft && main.threadKey !== next.threadKey;
-  return { main: next, split: trades ? { ...split, threadKey: main.threadKey } : null };
+/** The route keeps naming a chat that changes sides, so the side in use goes along with it. */
+function withThreadOnSide<
+  State extends Omit<Sides, "recentIds"> & Pick<WorkspaceTabsState, "main">,
+>(state: State, threadKey: string, second: boolean): State {
+  return {
+    ...state,
+    tabs: state.tabs.map((tab) => (tab.threadKey === threadKey ? onSide(tab, second) : tab)),
+    secondUsed: state.main?.threadKey === threadKey ? second : state.secondUsed,
+  };
+}
+
+/** Puts a thread's tabs before another tab, or last. */
+function withThreadAt(
+  tabs: readonly WorkspaceTab[],
+  threadKey: string,
+  beforeId: string | null,
+): readonly WorkspaceTab[] {
+  if (tabs.some((tab) => tab.id === beforeId && tab.threadKey === threadKey)) return tabs;
+  const moved = tabs.filter((tab) => tab.threadKey === threadKey);
+  const others = tabs.filter((tab) => tab.threadKey !== threadKey);
+  const index = others.findIndex((tab) => tab.id === beforeId);
+  return pinnedFirst(others.toSpliced(index === -1 ? others.length : index, 0, ...moved));
 }
 
 function restoredSplit(value: unknown): WorkspaceSplit | null {
   const split = value as Partial<WorkspaceSplit> | null;
-  if (typeof split?.threadKey !== "string" || parseScopedThreadKey(split.threadKey) === null) {
-    return null;
-  }
+  if (split?.direction !== "down" && split?.direction !== "right") return null;
   return {
-    threadKey: split.threadKey,
-    direction: split.direction === "down" ? "down" : "right",
+    direction: split.direction,
     size: typeof split.size === "number" ? clampSplitSize(split.size) : 50,
   };
+}
+
+/** Before each side had its own tabs, a split named the one chat on its second side. */
+function withSecondChat(tabs: readonly WorkspaceTab[], split: unknown): readonly WorkspaceTab[] {
+  const threadKey = (split as { readonly threadKey?: unknown } | null)?.threadKey;
+  if (typeof threadKey !== "string" || parseScopedThreadKey(threadKey) === null) return tabs;
+  const id = chatTabId(threadKey);
+  const all = tabs.some((tab) => tab.id === id)
+    ? tabs
+    : [...tabs, { id, kind: "chat" as const, threadKey, draft: false, title: "" }];
+  return all.map((tab) => (tab.threadKey === threadKey ? onSide(tab, true) : tab));
 }
 
 function restoredTab(value: unknown): WorkspaceTab[] {
   const tab = value as Partial<Record<string, unknown>> | null;
   if (typeof tab?.threadKey !== "string" || parseScopedThreadKey(tab.threadKey) === null) return [];
   const { threadKey } = tab;
+  const side = tab.second === true && { second: true };
   if (tab.kind === "chat") {
     return [
       {
@@ -230,26 +302,29 @@ function restoredTab(value: unknown): WorkspaceTab[] {
         ...(tab.pinned === true && { pinned: true }),
         ...(tab.preview === true && { preview: true }),
         ...(tab.closesOnSettle === true && { closesOnSettle: true }),
+        ...side,
       },
     ];
   }
   if (tab.kind !== "panel" || typeof tab.surfaceId !== "string") return [];
   const { surfaceId } = tab;
-  return [{ id: panelTabId(threadKey, surfaceId), kind: "panel", threadKey, surfaceId }];
+  return [{ id: panelTabId(threadKey, surfaceId), kind: "panel", threadKey, surfaceId, ...side }];
 }
 
-function restoredPanelView(value: unknown): PanelView | null {
+function restoredPanelView(value: unknown): PanelView[] {
   const view = value as Partial<PanelView> | null;
-  if (typeof view?.threadKey !== "string" || typeof view.surfaceId !== "string") return null;
-  return {
-    threadKey: view.threadKey,
-    surfaceId: view.surfaceId,
-    restore: {
-      isOpen: view.restore?.isOpen === true,
-      maximized: view.restore?.maximized === true,
-      surfaceId: typeof view.restore?.surfaceId === "string" ? view.restore.surfaceId : null,
+  if (typeof view?.threadKey !== "string" || typeof view.surfaceId !== "string") return [];
+  return [
+    {
+      threadKey: view.threadKey,
+      surfaceId: view.surfaceId,
+      restore: {
+        isOpen: view.restore?.isOpen === true,
+        maximized: view.restore?.maximized === true,
+        surfaceId: typeof view.restore?.surfaceId === "string" ? view.restore.surfaceId : null,
+      },
     },
-  };
+  ];
 }
 
 export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
@@ -257,8 +332,9 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
     (set) => ({
       tabs: [],
       recentIds: [],
-      panelView: null,
+      panelViews: [],
       split: null,
+      secondUsed: false,
       main: null,
       picking: null,
       closed: [],
@@ -270,44 +346,62 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
           const { tabs, recentIds } = withChatTab(state, { ...chat, draft: false }, true);
           return { tabs: withoutPreview(tabs, chatTabId(chat.threadKey)), recentIds };
         }),
-      addChatTab: (chat, beforeId) =>
+      addChatTab: (chat, spot) =>
         set((state) => {
-          const next = withBackgroundChatTab(state, chat);
-          const id = chatTabId(chat.threadKey);
-          if (beforeId === undefined || beforeId === id) return next;
-          const added = next.tabs.filter((tab) => tab.id === id);
-          const others = next.tabs.filter((tab) => tab.id !== id);
-          const index = others.findIndex((tab) => tab.id === beforeId);
-          return {
+          if (spot === undefined) return withBackgroundChatTab(state, chat);
+          const { threadKey } = chat;
+          // A chat without a tab opens on the side in use.
+          const added = withBackgroundChatTab({ ...state, secondUsed: spot.second }, chat);
+          const next = withThreadOnSide({ ...state, ...added }, threadKey, spot.second);
+          const shown = shownTab(state, spot.second);
+          const shownId =
+            shown === undefined || state.main?.threadKey === threadKey
+              ? chatTabId(threadKey)
+              : shown.id;
+          return withBothSides({
             ...next,
-            tabs: pinnedFirst(others.toSpliced(index === -1 ? others.length : index, 0, ...added)),
-          };
+            tabs: withThreadAt(next.tabs, threadKey, spot.beforeId),
+            recentIds: touched(next.recentIds, shownId),
+          });
         }),
       openSplit: (chat, direction) =>
-        set((state) => ({
-          ...withBackgroundChatTab(state, chat),
-          split: { threadKey: chat.threadKey, direction, size: state.split?.size ?? 50 },
-        })),
+        set((state) => {
+          const id = chatTabId(chat.threadKey);
+          const added = state.tabs.some((tab) => tab.id === id)
+            ? { tabs: withoutPreview(state.tabs, id), recentIds: state.recentIds }
+            : withBackgroundChatTab(state, chat);
+          const split = { direction, size: state.split?.size ?? 50 };
+          const next = withThreadOnSide({ ...state, ...added, split }, chat.threadKey, true);
+          return withBothSides({ ...next, recentIds: touched(next.recentIds, id) });
+        }),
       changeSplit: (change) =>
         set(({ split }) =>
           split === null
             ? {}
             : { split: { ...split, ...change, size: clampSplitSize(change.size ?? split.size) } },
         ),
-      closeSplit: () => set({ split: null }),
-      showMain: (main) =>
+      closeSplit: () => set((state) => withBothSides({ ...state, split: null })),
+      moveToSide: (id, second, beforeId = null) =>
         set((state) => {
-          const next = withMain(state, main);
-          // Both chats are on screen, so the one that moved over cannot be replaced.
-          return next.split === null
-            ? next
-            : { ...next, tabs: withoutPreview(state.tabs, chatTabId(next.split.threadKey)) };
+          const tab = state.tabs.find((entry) => entry.id === id);
+          if (tab === undefined || state.split === null) return {};
+          const next = withThreadOnSide(state, tab.threadKey, second);
+          return withBothSides({
+            ...next,
+            tabs: withoutPreview(withThreadAt(next.tabs, tab.threadKey, beforeId), id),
+            recentIds: touched(state.recentIds, id),
+          });
         }),
+      showTab: (id) => set(({ recentIds }) => ({ recentIds: touched(recentIds, id) })),
+      showMain: (main) => set((state) => ({ main, secondUsed: sideOf(state, main.threadKey) })),
       closeTabs: (ids) =>
-        set((state) => ({
-          tabs: state.tabs.filter((tab) => !ids.includes(tab.id)),
-          recentIds: state.recentIds.filter((id) => !ids.includes(id)),
-        })),
+        set((state) =>
+          withBothSides({
+            ...state,
+            tabs: state.tabs.filter((tab) => !ids.includes(tab.id)),
+            recentIds: state.recentIds.filter((id) => !ids.includes(id)),
+          }),
+        ),
       closeChats: (ids) =>
         set((state) => {
           let { tabs } = state;
@@ -320,11 +414,12 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
             closed.push({ tab: { ...tab, closesOnSettle: false, preview: false }, index, after });
             tabs = tabs.toSpliced(index, 1);
           }
-          return {
+          return withBothSides({
+            ...state,
             tabs,
             closed: closed.slice(-MAX_CLOSED_CHATS),
             recentIds: state.recentIds.filter((id) => !ids.includes(id)),
-          };
+          });
         }),
       setClosesOnSettle: (id, closesOnSettle) =>
         set(({ tabs }) => ({
@@ -356,24 +451,29 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
       storage: createJSONStorage(() =>
         resolveStorage(typeof window === "undefined" ? createMemoryStorage() : window.localStorage),
       ),
-      partialize: ({ tabs, recentIds, panelView, split }) => ({
+      partialize: ({ tabs, recentIds, panelViews, split }) => ({
         tabs,
         recentIds,
-        panelView,
+        panelViews,
         split,
       }),
       merge: (stored, current) => {
-        const saved = stored as Partial<Record<keyof WorkspaceTabsState, unknown>> | undefined;
+        const saved = stored as
+          | Partial<Record<keyof WorkspaceTabsState | "panelView", unknown>>
+          | undefined;
         const tabs = Array.isArray(saved?.tabs) ? saved.tabs.flatMap(restoredTab) : [];
-        return {
+        const unique = [...new Map(tabs.map((tab) => [tab.id, tab])).values()];
+        // `panelView` is from before each side could show a panel tab.
+        const views = Array.isArray(saved?.panelViews) ? saved.panelViews : [saved?.panelView];
+        return withBothSides({
           ...current,
-          tabs: pinnedFirst([...new Map(tabs.map((tab) => [tab.id, tab])).values()]),
+          tabs: pinnedFirst(withSecondChat(unique, saved?.split)),
           recentIds: Array.isArray(saved?.recentIds)
             ? saved.recentIds.filter((id): id is string => typeof id === "string")
             : [],
-          panelView: restoredPanelView(saved?.panelView),
+          panelViews: views.flatMap(restoredPanelView),
           split: restoredSplit(saved?.split),
-        };
+        });
       },
     },
   ),
@@ -381,11 +481,12 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
 
 /** The surface filling `panel`'s thread, when the user opened it as a workspace tab. */
 export function shownPanelTab(
-  view: PanelView | null,
+  views: readonly PanelView[],
   threadKey: string,
   panel: ThreadRightPanelState,
 ): string | null {
-  return view?.threadKey === threadKey &&
+  const view = views.find((entry) => entry.threadKey === threadKey);
+  return view !== undefined &&
     panel.isOpen &&
     panel.maximized === true &&
     panel.activeSurfaceId === view.surfaceId
@@ -396,15 +497,13 @@ export function shownPanelTab(
 const panelOf = (ref: ScopedThreadRef) =>
   selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
 
-/**
- * Puts the panel back as it was before one of its tabs filled the workspace. With `threadKey`,
- * only in that thread.
- */
-export function leavePanelTab(threadKey?: string) {
-  const view = useWorkspaceTabsStore.getState().panelView;
-  if (view === null || (threadKey !== undefined && view.threadKey !== threadKey)) return;
-  useWorkspaceTabsStore.setState({ panelView: null });
-  const ref = parseScopedThreadKey(view.threadKey);
+/** Puts a thread's panel back as it was before one of its tabs filled the workspace. */
+export function leavePanelTab(threadKey: string) {
+  const { panelViews } = useWorkspaceTabsStore.getState();
+  const view = panelViews.find((entry) => entry.threadKey === threadKey);
+  if (view === undefined) return;
+  useWorkspaceTabsStore.setState({ panelViews: panelViews.filter((entry) => entry !== view) });
+  const ref = parseScopedThreadKey(threadKey);
   if (ref === null) return;
   const panel = panelOf(ref);
   // The user already gave the panel its normal size.
@@ -423,7 +522,7 @@ export function leavePanelTab(threadKey?: string) {
 /** Fills the workspace with one of the thread's panel tabs. `open` adds it to the panel first. */
 export function enterPanelTab(ref: ScopedThreadRef, surfaceId: string, open?: () => void) {
   const threadKey = scopedThreadKey(ref);
-  leavePanelTab();
+  leavePanelTab(threadKey);
   const before = panelOf(ref);
   open?.();
   const store = useRightPanelStore.getState();
@@ -433,17 +532,29 @@ export function enterPanelTab(ref: ScopedThreadRef, surfaceId: string, open?: ()
   useWorkspaceTabsStore.setState((state) => ({
     tabs: state.tabs.some((tab) => tab.id === id)
       ? state.tabs
-      : [...state.tabs, { id, kind: "panel", threadKey, surfaceId }],
+      : [
+          ...state.tabs,
+          {
+            id,
+            kind: "panel",
+            threadKey,
+            surfaceId,
+            ...(sideOf(state, threadKey) && { second: true }),
+          },
+        ],
     recentIds: touched(state.recentIds, id),
-    panelView: {
-      threadKey,
-      surfaceId,
-      restore: {
-        isOpen: before.isOpen,
-        maximized: before.maximized === true,
-        surfaceId: before.activeSurfaceId,
+    panelViews: [
+      ...state.panelViews,
+      {
+        threadKey,
+        surfaceId,
+        restore: {
+          isOpen: before.isOpen,
+          maximized: before.maximized === true,
+          surfaceId: before.activeSurfaceId,
+        },
       },
-    },
+    ],
   }));
 }
 
@@ -472,7 +583,7 @@ export function closeChatTab(ref: ScopedThreadRef) {
  * a panel tab was closed after it.
  */
 export function takeClosedChat(exists: (tab: ChatTab) => boolean): ChatTab | null {
-  const { tabs, closed } = useWorkspaceTabsStore.getState();
+  const { tabs, closed, split } = useWorkspaceTabsStore.getState();
   const left = closed.filter(
     ({ tab }) => !tabs.some((entry) => entry.id === tab.id) && exists(tab),
   );
@@ -487,7 +598,9 @@ export function takeClosedChat(exists: (tab: ChatTab) => boolean): ChatTab | nul
   }
   useWorkspaceTabsStore.setState({
     closed: left.slice(0, -1),
-    tabs: pinnedFirst(tabs.toSpliced(last.index, 0, last.tab)),
+    tabs: pinnedFirst(
+      tabs.toSpliced(last.index, 0, { ...last.tab, second: split !== null && isSecond(last.tab) }),
+    ),
   });
   return last.tab;
 }

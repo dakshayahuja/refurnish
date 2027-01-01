@@ -13,5 +13,5 @@ export const HiddenThreadContext = createContext(false);
 /** Closes the workspace tab of the chat it is given to. Null where chats have no tabs. */
 export const CloseChatTabContext = createContext<(() => void) | null>(null);
 
-/** True for the second chat of a split, used or not: the route shows the other one. */
+/** True for the chat of a split that the route does not name. */
 export const SecondChatContext = createContext(false);

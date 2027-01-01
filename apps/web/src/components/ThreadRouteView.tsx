@@ -25,13 +25,14 @@ import {
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
-import { WorkspaceTabs } from "./WorkspaceTabs";
+import { type WorkspaceSide, WorkspaceTabs } from "./WorkspaceTabs";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
-import { closeChatTab } from "../workspaceTabsStore";
+import { workspaceChatRoute } from "../lib/workspaceChatRoute";
+import { closeChatTab, shownTab, useWorkspaceTabsStore } from "../workspaceTabsStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -100,9 +101,8 @@ export function useThreadLoadFailure(
 }
 
 /**
- * Unkeyed so one ChatView serves every server thread; `_chat` renders it to survive route swaps.
- * `background` keeps the thread mounted and inert under Settings or Usage; `overlay` (Settings)
- * draws over it, outside the inert part.
+ * `_chat` renders it to survive route swaps. `background` keeps the thread mounted and inert under
+ * Settings or Usage; `overlay` (Settings) draws over it, outside the inert part.
  */
 export function ThreadRouteView({
   target,
@@ -113,6 +113,35 @@ export function ThreadRouteView({
   background?: boolean;
   overlay?: ReactNode;
 }) {
+  return (
+    <SidebarInset className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh">
+      {/* Always rendered, so a pane opening over the thread never remounts it. Hidden under the
+          pane, whose own background can be see-through in a theme with a background image, along
+          with the parts of a browser preview that set their own visibility. */}
+      <div className={overlay ? "invisible contents **:invisible!" : "contents"} inert={background}>
+        <BackgroundThreadContext value={background}>
+          <HiddenThreadContext value={background}>
+            <WorkspaceTabs target={target}>
+              {(side) => <ThreadPane {...side} background={background} />}
+            </WorkspaceTabs>
+          </HiddenThreadContext>
+        </BackgroundThreadContext>
+      </div>
+      {overlay}
+    </SidebarInset>
+  );
+}
+
+/**
+ * One chat of the workspace. Unkeyed so one ChatView serves every server thread. Only the chat the
+ * route names (`routed`) may navigate, and beside another chat it says why it cannot show instead.
+ */
+function ThreadPane({
+  target,
+  routed,
+  beside,
+  background,
+}: WorkspaceSide & { background: boolean }) {
   const navigate = useNavigate();
   const inert = useDeferredBackgroundInert(background);
   // Matches still name the thread being left while a navigation away from it loads.
@@ -282,14 +311,18 @@ export function ThreadRouteView({
       clearPendingFileDropsForThread(target.threadRef);
       closeChatTab(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
-      if (!background && !navigating) {
-        void navigate({ to: "/", replace: true });
+      if (routed && !background && !navigating) {
+        const tabs = useWorkspaceTabsStore.getState();
+        const next = beside ? shownTab(tabs, tabs.secondUsed) : undefined;
+        const route = next === undefined ? null : workspaceChatRoute(next.threadKey);
+        void navigate({ ...(route ?? { to: "/" }), replace: true });
       }
     }
-  }, [background, bootstrapComplete, navigate, navigating, renderState, target]);
+  }, [background, beside, bootstrapComplete, navigate, navigating, renderState, routed, target]);
 
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
+  let hidden = false;
   if (target.kind === "draft") {
     if (
       draftSession &&
@@ -298,6 +331,7 @@ export function ThreadRouteView({
       )
     ) {
       // A draft whose thread is already live and hidden (mid-promotion): never mount it.
+      hidden = true;
       redirect = <Navigate to="/" replace />;
     } else if (draftSession) {
       view = (
@@ -312,6 +346,7 @@ export function ThreadRouteView({
       );
     } else if (draftRedirect && hiddenKeys.has(threadKey(draftRedirect))) {
       // Back to a promoted draft whose thread is now hidden: never mount it.
+      hidden = true;
       redirect = <Navigate to="/" replace />;
     } else if (draftRedirect && hidingAnywhere && draftRedirectShell === null) {
       // While hiding, a thread outside the live list is judged by the server route, unmounted here.
@@ -348,13 +383,15 @@ export function ThreadRouteView({
   ) {
     view = <UnreachableEnvironmentState />;
   } else if (blockedByTagFilter) {
-    if (!awaitingParent) redirect = <Navigate to="/" replace />;
+    hidden = !awaitingParent;
+    if (hidden) redirect = <Navigate to="/" replace />;
     else if (parentWaitExpired) view = <ThreadLoadFailedState error={new ThreadSyncError()} />;
   } else if (loadFailure !== null) {
     view = <ThreadLoadFailedState error={loadFailure} />;
   } else if (offShellBlocked) {
     // A fresh shell can omit a visible settled root until its family arrives.
-    if (unlistedThread !== null && !awaitingFamily) redirect = <Navigate to="/" replace />;
+    hidden = unlistedThread !== null && !awaitingFamily;
+    if (hidden) redirect = <Navigate to="/" replace />;
     else if (parentWaitExpired) view = <ThreadLoadFailedState error={new ThreadSyncError()} />;
   } else if (poppedOut) {
     view = (
@@ -374,21 +411,18 @@ export function ThreadRouteView({
     );
   }
 
+  if (hidden && beside) {
+    return (
+      <p role="status" className="p-4 text-sm text-muted-foreground">
+        <T>The tag filter hides this chat</T>
+      </p>
+    );
+  }
   return (
-    <SidebarInset className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh">
-      {/* Always rendered, so a pane opening over the thread never remounts it. Hidden under the
-          pane, whose own background can be see-through in a theme with a background image, along
-          with the parts of a browser preview that set their own visibility. */}
-      <div className={overlay ? "invisible contents **:invisible!" : "contents"} inert={inert}>
-        <BackgroundThreadContext value={background}>
-          <HiddenThreadContext value={background}>
-            <WorkspaceTabs target={target}>{view}</WorkspaceTabs>
-          </HiddenThreadContext>
-        </BackgroundThreadContext>
-        {background ? null : redirect}
-      </div>
-      {overlay}
-    </SidebarInset>
+    <>
+      {view}
+      {routed && !background ? redirect : null}
+    </>
   );
 }
 

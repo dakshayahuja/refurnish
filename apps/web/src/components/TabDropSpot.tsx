@@ -25,9 +25,11 @@ function spotAt(strip: HTMLElement, { x, y }: { readonly x: number; readonly y: 
  * marks where they would go.
  */
 export function TabDropSpot({
+  second,
   strip,
   environmentId,
 }: {
+  readonly second: boolean;
   readonly strip: HTMLElement | null;
   readonly environmentId: EnvironmentId;
 }) {
@@ -39,7 +41,8 @@ export function TabDropSpot({
     for (const { environmentId, threadId } of refs) {
       const ref = scopeThreadRef(environmentId, threadId);
       const title = readThreadShell(ref)?.title ?? "";
-      addChatTab({ threadKey: scopedThreadKey(ref), title }, spot?.beforeId ?? null);
+      const beforeId = spot?.beforeId ?? null;
+      addChatTab({ threadKey: scopedThreadKey(ref), title }, { second, beforeId });
     }
   });
   if (spot === null) return null;

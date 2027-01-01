@@ -4086,7 +4086,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
-        if (runWorkspaceItem(clicked.value, threadRef, thread.title, chatOnScreen)) return;
+        if (
+          runWorkspaceItem(clicked.value, threadRef, thread.title, () =>
+            navigateToThread(threadRef),
+          )
+        )
+          return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
