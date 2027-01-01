@@ -436,19 +436,8 @@ import {
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
-import { CaptainThreadsPanel } from "./chat/CaptainThreadsPanel";
-import { ThreadDetailsCard } from "./chat/ThreadDetailsCard";
-import { useCaptainActivityStore } from "../captainActivityStore";
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import {
-  canRemoveFromCaptain,
-  captainCounts,
-  captainMenuState,
-  composerQuestions,
-  type CaptainCounts,
-} from "@t3tools/client-runtime/state/captain";
-import { useMoveToCaptain } from "../hooks/useMoveToCaptain";
-import { useSetThreadCaptain } from "../hooks/useSetThreadCaptain";
+import { ComposerContextUsage } from "./chat/ComposerContextUsage";
+import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -2269,9 +2258,11 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
+  const isSideChatPane = embedded && activeThread?.lineage.sideChat === true;
+  // Its parent, in view beside it, already names the machine and folder they share.
+  const stripShowsWorkspace = !isSideChatPane || knownIsGitRepo === true;
   const showComposerContextStrip =
-    // A side chat works in its parent's checkout, so its composer says so too.
-    (!embedded || activeThread?.lineage.sideChat === true) &&
+    (!embedded || isSideChatPane) &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
       // Classic keeps the branch, worktree and machine row under the composer in every thread:
@@ -5145,7 +5136,7 @@ export default function ChatView(props: ChatViewProps) {
                                   projectId={activeThread.projectId}
                                   worktreePath={activeThread.worktreePath}
                                   isServerThread={isServerThread}
-                                  showGitControls={workspaceModesOffered}
+                                  showGitControls={workspaceModesOffered && stripShowsWorkspace}
                                   showBranchControls={isGitRepo}
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}
@@ -5177,8 +5168,19 @@ export default function ChatView(props: ChatViewProps) {
                                       ? onAutoEnvironmentStable
                                       : undefined
                                   }
-                                  availableEnvironments={logicalProjectEnvironments}
-                                  noProject={activeProjectIsScratch}
+                                  {...(stripShowsWorkspace && {
+                                    availableEnvironments: logicalProjectEnvironments,
+                                  })}
+                                  noProject={activeProjectIsScratch && stripShowsWorkspace}
+                                  leading={
+                                    isSideChatPane ? (
+                                      <ComposerContextUsage
+                                        usage={activeContextWindow}
+                                        onCompact={onComposerCompactContextStable}
+                                        compactUnavailableReason={compactUnavailableReason}
+                                      />
+                                    ) : null
+                                  }
                                   trailing={
                                     <ComposerContextPermissions
                                       environmentId={environmentId}

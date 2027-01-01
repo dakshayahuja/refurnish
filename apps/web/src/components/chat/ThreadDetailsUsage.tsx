@@ -366,6 +366,157 @@ function UsageAccessRow({
   );
 }
 
+interface ContextReading {
+  readonly used: number | null;
+  /** Where auto-compaction starts, as a percentage of the window. */
+  readonly tick: number | null;
+  readonly tokens: string;
+  readonly label: string;
+}
+
+export function contextReading(
+  usage: ContextWindowSnapshot,
+  locale: string | undefined,
+  gt: ReturnType<typeof useGT>,
+): ContextReading {
+  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
+  const used =
+    maxTokens !== null && usage.usedPercentage !== null
+      ? Math.max(0, Math.min(100, usage.usedPercentage))
+      : null;
+  const threshold = usage.autoCompactThreshold ?? null;
+  const tick =
+    maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
+      ? (threshold / maxTokens) * 100
+      : null;
+  const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
+  if (maxTokens === null) {
+    return {
+      used,
+      tick,
+      tokens: usedTokens,
+      label: gt`Context: ${{ usedTokens }} tokens used`,
+    };
+  }
+  const max = formatContextWindowTokens(maxTokens, locale);
+  return {
+    used,
+    tick,
+    tokens: `${usedTokens} / ${max}`,
+    label:
+      used !== null
+        ? gt`Context: ${{ used: usedTokens }} / ${{ max }} tokens, ${{ percent: Math.round(used) }}% used`
+        : gt`Context: ${{ used: usedTokens }} / ${{ max }} tokens used`,
+  };
+}
+
+/** The bar and the tokens beside it. */
+export function ContextMeter({ reading }: { readonly reading: ContextReading }) {
+  const { used, tick } = reading;
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      {used !== null ? (
+        <span className="relative min-w-6 flex-1">
+          <span className="block h-[3px] overflow-hidden rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
+            <span
+              className={cn(
+                "block h-full rounded-full forced-colors:bg-[Highlight]",
+                used >= 90 ? "bg-error" : used >= 80 ? "bg-warning" : "bg-muted-foreground",
+              )}
+              style={{ width: used > 0 ? `max(${used}%, 6px)` : 0 }}
+            />
+          </span>
+          {tick !== null ? (
+            <span
+              aria-hidden
+              className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 bg-foreground/75"
+              style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
+            />
+          ) : null}
+        </span>
+      ) : null}
+      <span
+        className={cn(
+          "shrink-0 text-end tabular-nums text-foreground/80",
+          used !== null &&
+            used >= 80 &&
+            (used >= 90 ? "text-error-foreground" : "text-warning-foreground"),
+          used === null && "ms-auto",
+        )}
+      >
+        {reading.tokens}
+      </span>
+    </span>
+  );
+}
+
+export function ContextNumbers({
+  usage,
+  label,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly label: string;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
+  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
+  const threshold = usage.autoCompactThreshold ?? null;
+  return (
+    <div className="flex flex-col gap-0.5 text-muted-foreground">
+      <span className="text-foreground">{label}</span>
+      {maxTokens !== null ? (
+        <span>{gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}</span>
+      ) : null}
+      {threshold !== null && threshold > 0 ? (
+        <span>{formatContextWindowCompactionMessage(threshold, m, locale)}</span>
+      ) : null}
+      {inputTokens !== null ? (
+        <span>
+          {cachedInputTokens !== null && cachedInputTokens > 0
+            ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
+            : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
+        </span>
+      ) : null}
+      {outputTokens !== null ? (
+        <span>{gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}</span>
+      ) : null}
+    </div>
+  );
+}
+
+export function CompactContextButton({
+  onCompact,
+  unavailableReason,
+  variant = "secondary",
+}: {
+  readonly onCompact: () => void;
+  /** Why compacting cannot start now; the button stays hoverable to say so. */
+  readonly unavailableReason?: string | null | undefined;
+  readonly variant?: "secondary" | "ghost";
+}) {
+  const gt = useGT();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-xs"
+            variant={variant}
+            aria-label={gt`Compact context`}
+            aria-disabled={unavailableReason ? true : undefined}
+            onClick={unavailableReason ? undefined : onCompact}
+          />
+        }
+      >
+        <Minimize2Icon className="size-[13px]" />
+      </TooltipTrigger>
+      <TooltipPopup side="top">{unavailableReason ?? gt`Compact context`}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 /** The thread's context window. The bar fills as tokens are used; the tick marks auto-compaction. */
 export function ThreadDetailsContext({
   usage,
@@ -378,7 +529,6 @@ export function ThreadDetailsContext({
   readonly compactUnavailableReason?: string | null | undefined;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const locale = useFormattingLocale();
   if (!usage) {
     return (
@@ -415,48 +565,7 @@ export function ThreadDetailsContext({
       </ThreadDetailsSection>
     );
   }
-  const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
-  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
-  const used =
-    maxTokens !== null && usage.usedPercentage !== null
-      ? Math.max(0, Math.min(100, usage.usedPercentage))
-      : null;
-  const threshold = usage.autoCompactThreshold ?? null;
-  const tick =
-    maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
-      ? (threshold / maxTokens) * 100
-      : null;
-  const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
-  const maxTokensFormatted =
-    maxTokens !== null ? formatContextWindowTokens(maxTokens, locale) : null;
-  const contextLabel =
-    maxTokensFormatted !== null
-      ? used !== null
-        ? gt`Context: ${{ used: usedTokens }} / ${{ max: maxTokensFormatted }} tokens, ${{ percent: Math.round(used) }}% used`
-        : gt`Context: ${{ used: usedTokens }} / ${{ max: maxTokensFormatted }} tokens used`
-      : gt`Context: ${{ usedTokens }} tokens used`;
-  // A tooltip's description is only read on focus, so NVDA browse mode needs the details in the name.
-  const contextName = [
-    contextLabel,
-    inputTokens !== null
-      ? gt`Input: ${{ tokens: formatContextWindowTokens(inputTokens, locale) }}`
-      : null,
-    inputTokens !== null && cachedInputTokens !== null && cachedInputTokens > 0
-      ? gt({
-          context: "input tokens read from the cache",
-        })`Cached: ${{ tokens: formatContextWindowTokens(cachedInputTokens, locale) }}`
-      : null,
-    outputTokens !== null
-      ? gt`Output: ${{ tokens: formatContextWindowTokens(outputTokens, locale) }}`
-      : null,
-    threshold !== null && threshold > 0
-      ? gt({
-          context: "token count at which the context is compacted automatically",
-        })`Compacts at ${{ tokens: formatContextWindowTokens(threshold, locale) }}`
-      : null,
-  ]
-    .filter((detail) => detail !== null)
-    .join(". ");
+  const reading = contextReading(usage, locale, gt);
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
@@ -467,7 +576,7 @@ export function ThreadDetailsContext({
       <div className="flex min-w-0 items-center gap-1">
         <Tooltip>
           <TooltipTrigger
-            aria-label={contextLabel}
+            aria-label={reading.label}
             render={
               <ThreadDetailsControl
                 part="row"
@@ -481,81 +590,17 @@ export function ThreadDetailsContext({
             <span className="min-w-0 truncate">
               {gt({ context: "context window row label" })`Context`}
             </span>
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              {used !== null ? (
-                <span className="relative min-w-6 flex-1">
-                  <span className="block h-[3px] overflow-hidden rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
-                    <span
-                      className={cn(
-                        "block h-full rounded-full forced-colors:bg-[Highlight]",
-                        used >= 90 ? "bg-error" : used >= 80 ? "bg-warning" : "bg-muted-foreground",
-                      )}
-                      style={{ width: used > 0 ? `max(${used}%, 6px)` : 0 }}
-                    />
-                  </span>
-                  {tick !== null ? (
-                    <span
-                      aria-hidden
-                      className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 bg-foreground/75"
-                      style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
-                    />
-                  ) : null}
-                </span>
-              ) : null}
-              <span
-                className={cn(
-                  "shrink-0 text-end tabular-nums text-foreground/80",
-                  used !== null &&
-                    used >= 80 &&
-                    (used >= 90 ? "text-error-foreground" : "text-warning-foreground"),
-                  used === null && "ms-auto",
-                )}
-              >
-                {maxTokensFormatted !== null ? `${usedTokens} / ${maxTokensFormatted}` : usedTokens}
-              </span>
-            </span>
+            <ContextMeter reading={reading} />
           </TooltipTrigger>
           <TooltipPopup side="left" sideOffset={12}>
-            <div className="flex flex-col gap-0.5 text-muted-foreground">
-              <span className="text-foreground">{contextLabel}</span>
-              {maxTokens !== null ? (
-                <span>{gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}</span>
-              ) : null}
-              {threshold !== null && threshold > 0 ? (
-                <span>{formatContextWindowCompactionMessage(threshold, m, locale)}</span>
-              ) : null}
-              {inputTokens !== null ? (
-                <span>
-                  {cachedInputTokens !== null && cachedInputTokens > 0
-                    ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
-                    : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
-                </span>
-              ) : null}
-              {outputTokens !== null ? (
-                <span>{gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}</span>
-              ) : null}
-            </div>
+            <ContextNumbers usage={usage} label={reading.label} />
           </TooltipPopup>
         </Tooltip>
         {onCompact ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="secondary"
-                  aria-label={gt`Compact context`}
-                  aria-disabled={compactUnavailableReason ? true : undefined}
-                  onClick={compactUnavailableReason ? undefined : onCompact}
-                />
-              }
-            >
-              <Minimize2Icon className="size-[13px]" />
-            </TooltipTrigger>
-            <TooltipPopup side="top">
-              {compactUnavailableReason ?? gt`Compact context`}
-            </TooltipPopup>
-          </Tooltip>
+          <CompactContextButton
+            onCompact={onCompact}
+            unavailableReason={compactUnavailableReason}
+          />
         ) : null}
       </div>
     </ThreadDetailsSection>

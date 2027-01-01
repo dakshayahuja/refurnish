@@ -174,7 +174,8 @@ interface BranchToolbarProps {
   machineLocked?: boolean;
   onCheckoutPullRequestRequest?: (reference: string) => void;
   onComposerFocusRequest?: () => void;
-  composerTarget?: ComposerThreadTarget | undefined;
+  /** Shown first in the composer strip. */
+  leading?: ReactNode;
   /** Actions for this panel row, or the controls at the end of the composer strip. */
   trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];
@@ -814,6 +815,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   composerTarget,
   availableEnvironments,
   onEnvironmentChange,
+  leading,
   trailing,
 }: BranchToolbarProps) {
   const m = useMessages();
@@ -980,6 +982,7 @@ export const BranchToolbar = memo(function BranchToolbar({
       data-compact={!compactWorkspace && labelsOverflow ? "" : undefined}
       className={cn("gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground")}
     >
+      {leading}
       {!compactWorkspace && showGitControls ? (
         <div className="contents @xl/composer-surface:hidden">
           <RunContextSelector {...runContextProps} />
