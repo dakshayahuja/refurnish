@@ -660,7 +660,7 @@ it("gives keys and pastes to the chat last used, and only to that one", async ()
     .toBe(true);
 });
 
-it("opens a file link from the second chat in its own panel", async () => {
+it("moves a file link from the second chat to its own panel", async () => {
   const beta = threadWithHistory("beta", 1);
   const items = beta.items!.map((item) =>
     item.type === "assistant_message"
@@ -672,7 +672,11 @@ it("opens a file link from the second chat in its own panel", async () => {
   });
   await rowMenu("beta", "Split down");
   await userEvent.click(secondChat().getByRole("link", { name: /Sidebar.tsx/ }));
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  expect(panelOf("beta")?.isOpen ?? false).toBe(false);
+  await userEvent.click(page.getByRole("button", { name: "Open in panel" }));
   await expect.poll(() => panelOf("beta")?.isOpen).toBe(true);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(panelOf("alpha")?.isOpen ?? false).toBe(false);
   expect(secondTitle()).toBe("Thread beta");
 });
