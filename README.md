@@ -38,6 +38,7 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 - Snoozed and Settled stay at the bottom of the list while the chats above them scroll. When one is open, its heading stays at the top while you scroll through its chats.
 - Section headings stand out: bold, with a line and more room above. Needs you is amber and Working is blue. A folded section is a quiet title without the line.
 - Settled chats are grouped by the day you settled them: Today, Yesterday, This week, then by month.
+- To see only some machines, click the folder button at the top and open the last row, **All environments**. An orange dot on the button shows that machines are hidden.
 
 **A chat's menu**
 
@@ -59,6 +60,22 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 - Tables sit in a frame, with the copy button in the header.
 - An approval opens by itself above the message box, with **Decline** and **Approve** ready. An approval from a side chat looks the same and names the chat.
 - The box behind **Edit from here** is shorter. Undoing file changes is a checkbox that starts off.
+- A file link opens the file in a pop-up over the chat. **Open in panel** moves it to the side panel. To always use the panel, change **Settings > Chat > File links**.
+- A command and its output share one box, with the command on top.
+- **Settings > Keybindings** has Previous Turn and Next Turn, to jump between your messages. They have no keys until you set them.
+
+**Files**
+
+- If an agent changes a file while you edit it, Alcove asks before it saves over the agent's version.
+
+**Unsent messages**
+
+- A message you have not sent yet is kept when its chat moves to another machine, its checkout is removed or its side chat tab is closed. A message sent during a reconnect and an unsaved edit of a queued message are kept too.
+
+**Notifications and streaming**
+
+- **Settings > General > Only when a thread needs you** keeps finished turns quiet. You still hear about approvals, questions and failures.
+- **Settings > Labs > Broadcast mode** covers emails, IP addresses, API keys and prices on screen while you share it. It is off until you turn it on, and it can miss some details.
 
 **Colours**
 
@@ -72,13 +89,13 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 
 ## Credits
 
-| Project                                                                                                                | What Alcove takes from it                                                     |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [refurnish](https://github.com/maria-rcks/refurnish) by Maria                                                          | The base that everything here is built on                                     |
-| [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools, Inc.                                                       | The original app and its web interface                                        |
-| [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend)                                       | The settled days, recent models, edit box, table frame and taller message box |
-| [Better T3](https://github.com/paolo-auletta/better-t3) and [T3 Usage Card](https://github.com/augiefra/t3-usage-card) | The idea for the run-out time                                                 |
-| [Deepusleepy's model picker](https://github.com/Deepusleepy/t3code/tree/feat/model-picker-redesign)                    | The idea for the effort bars                                                  |
+| Project                                                                                                                | What Alcove takes from it                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [refurnish](https://github.com/maria-rcks/refurnish) by Maria                                                          | The base that everything here is built on                                                                |
+| [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools, Inc.                                                       | The original app and its web interface, and newer changes such as the file pop-up and the machine filter |
+| [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend)                                       | The settled days, recent models, edit box, table frame and taller message box                            |
+| [Better T3](https://github.com/paolo-auletta/better-t3) and [T3 Usage Card](https://github.com/augiefra/t3-usage-card) | The idea for the run-out time                                                                            |
+| [Deepusleepy's model picker](https://github.com/Deepusleepy/t3code/tree/feat/model-picker-redesign)                    | The idea for the effort bars                                                                             |
 
 [THIRD-PARTY.md](THIRD-PARTY.md) names the code that was adapted, with its licenses.
 
