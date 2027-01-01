@@ -79,8 +79,8 @@ const TITLES: Partial<Record<ThreadActionMenuId, string | Msg>> = {
   archive: msg("Archive thread"),
 };
 
-// Submenus that only shorten the thread menu. The palette lists what they hold.
-const FLATTENED: ReadonlySet<ThreadActionMenuId> = new Set(["organize", "hand-off"]);
+// A submenu that only shortens the thread menu. The palette lists what it holds.
+const FLATTENED: ReadonlySet<ThreadActionMenuId> = new Set(["organize"]);
 
 const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {
   popout: ["popout", "pop out", "detach", "window", "new window", "main window"],

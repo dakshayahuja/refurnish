@@ -31,7 +31,6 @@ export type ThreadActionMenuId =
   | "regenerate-title"
   | "mark-unread"
   | "organize"
-  | "hand-off"
   | "share-guest"
   | "move-workspace"
   | "continue-elsewhere"
@@ -170,14 +169,13 @@ export type SidebarThreadMenuState = Omit<
 };
 
 /**
- * Local navigation, read markers, and copying remain available to read-only clients. Organize and
- * Hand off are only submenus; their children decide.
+ * Local navigation, read markers, and copying remain available to read-only clients. Organize is
+ * only a submenu; its children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "find",
     "organize",
-    "hand-off",
     "popout",
     "new-thread-on-branch",
     "project-settings",
@@ -355,12 +353,17 @@ function snoozeChildren(
   ];
 }
 
-/** Thread identifiers first, then workspace details. */
+/** The link and thread identifier first, then workspace details. */
 function copyChildren(
   branch: string | null,
   resolve: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   return [
+    {
+      id: "copy-thread",
+      label: resolve(msg({ context: "copy the thread's link" })`Link`),
+      icon: "message-square",
+    },
     { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
     ...(branch
       ? [
@@ -443,7 +446,7 @@ interface HeaderOnlyItems {
 }
 
 /**
- * The one thread menu, in four groups: status, edit, open and copy, remove.
+ * The one thread menu, in four groups: status, open, copy and move, title, remove.
  * The sidebar row and the thread header differ only by the header's own items.
  */
 function buildThreadMenuItems(
@@ -543,8 +546,6 @@ function buildThreadMenuItems(
           },
         ]
       : []),
-  ];
-  const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canContinueElsewhere
       ? [
           {
@@ -556,18 +557,47 @@ function buildThreadMenuItems(
           },
         ]
       : []),
-    ...(state.canShareWithGuest
-      ? [
-          {
-            id: "share-guest" as const,
-            label: resolve(msg("Share with guest…")),
-            icon: "user-plus",
-          },
-        ]
-      : []),
   ];
   const groupedItems = joinMenuGroups([
     status,
+    [
+      ...(headerOnly?.open ?? []),
+      ...(state.canPopout
+        ? [
+            {
+              id: "popout" as const,
+              label: state.isPoppedOut
+                ? resolve(msg("Return to main window"))
+                : resolve(msg("Pop out into window")),
+              icon: state.isPoppedOut ? "square-arrow-down-left" : "square-arrow-out-up-right",
+            },
+          ]
+        : []),
+      {
+        id: "copy",
+        label: resolve(msg({ context: "submenu of things to copy" })`Copy`),
+        icon: "copy",
+        children: copyChildren(state.branch, resolve),
+      },
+      ...submenuOrSingle(
+        {
+          id: "organize",
+          label: resolve(msg({ context: "submenu, move the thread" })`Move`),
+          icon: "folder-tree",
+        },
+        organize,
+      ),
+      ...(state.canShareWithGuest
+        ? [
+            {
+              id: "share-guest" as const,
+              label: resolve(msg("Share with guest…")),
+              icon: "user-plus",
+            },
+          ]
+        : []),
+      ...(headerOnly?.project ?? []),
+    ],
     [
       {
         id: "rename",
@@ -587,48 +617,6 @@ function buildThreadMenuItems(
             },
           ]
         : []),
-      ...submenuOrSingle(
-        {
-          id: "organize",
-          label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
-          icon: "folder-tree",
-        },
-        organize,
-      ),
-      ...captainMenuItems(state, resolve),
-    ],
-    [
-      ...(headerOnly?.open ?? []),
-      ...(state.branch
-        ? [{ ...newThreadOnBranchItem(state.branch, resolve), icon: "message-square-plus" }]
-        : []),
-      ...(state.canPopout
-        ? [
-            {
-              id: "popout" as const,
-              label: state.isPoppedOut
-                ? resolve(msg("Return to main window"))
-                : resolve(msg("Pop out into window")),
-              icon: state.isPoppedOut ? "square-arrow-down-left" : "square-arrow-out-up-right",
-            },
-          ]
-        : []),
-      ...submenuOrSingle(
-        {
-          id: "hand-off",
-          label: resolve(msg({ context: "submenu, move or share the thread" })`Hand off`),
-          icon: "monitor-up",
-        },
-        handOff,
-      ),
-      { id: "copy-thread", label: resolve(msg("Copy link")), icon: "message-square" },
-      {
-        id: "copy",
-        label: resolve(msg({ context: "submenu of other things to copy" })`Copy other`),
-        icon: "copy",
-        children: copyChildren(state.branch, resolve),
-      },
-      ...(headerOnly?.project ?? []),
     ],
     [
       {

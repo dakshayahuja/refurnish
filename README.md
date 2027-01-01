@@ -10,7 +10,7 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 
 **Tabs**
 
-- Chats, terminals and side panel views open as tabs. Use the **+** button, or **Open in new tab** in a chat's menu.
+- Chats, terminals and side panel views open as tabs. Use the **+** button, or **Open > New tab** in a chat's menu.
 - Drag tabs to reorder them. Drag a chat from the sidebar onto the tabs to open it there.
 - A click on a chat opens it in a preview tab, with its title in italics, and the next chat you click takes its place. Double-click the chat or its tab to keep it. Sending a prompt, answering an approval or a question, pinning, moving or splitting keeps it too.
 - Double-clicking a chat in the sidebar no longer renames it. Use F2 or **Rename…** in its menu.
@@ -22,7 +22,7 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 
 **Two chats in one window**
 
-- **Split right** and **Split down** in the same menus show two chats together. You can also drop a tab on the right or bottom edge.
+- **Split right** and **Split down** in the same menu show two chats together. You can also drop a tab on the right or bottom edge.
 - Each chat has its own side panel, terminal and thread details.
 
 **Usage limits**
@@ -38,6 +38,10 @@ This is a personal fork of refurnish. The branch `dakshay` is a recent version o
 - Snoozed and Settled stay at the bottom of the list while the chats above them scroll. When one is open, its heading stays at the top while you scroll through its chats.
 - Section headings stand out: bold, with a line and more room above. Needs you is amber and Working is blue. A folded section is a quiet title without the line.
 - Settled chats are grouped by the day you settled them: Today, Yesterday, This week, then by month.
+
+**A chat's menu**
+
+- It is shorter. **Open**, **Copy** and **Move** hold the new tab and splits, the things to copy, and the moves to another project or machine.
 
 **New thread in…**
 

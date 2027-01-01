@@ -80,8 +80,11 @@ describe("buildThreadActionMenuItems", () => {
       canContinueElsewhere: true,
     });
     expect(items.find((item) => item.id === "archive")?.disabled).toBe(true);
-    expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
-    expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
+    const moves = items.find((item) => item.id === "organize")?.children;
+    expect(moves?.map((item) => [item.id, item.disabled])).toEqual([
+      ["turn-into-project", true],
+      ["continue-elsewhere", true],
+    ]);
   });
 });
 
@@ -104,12 +107,12 @@ describe("buildSidebarThreadMenuItems", () => {
       ]);
     expect(disabled(items)).toEqual([
       "pin",
-      "rename",
-      "regenerate-title",
       "organize",
       "group",
       "move-workspace",
       "continue-elsewhere",
+      "rename",
+      "regenerate-title",
       "archive",
       "delete",
     ]);

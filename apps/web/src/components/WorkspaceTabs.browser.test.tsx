@@ -293,11 +293,13 @@ const secondChat = () => page.getByRole("region", { name: "Second chat" });
 const secondTitle = () =>
   document.querySelector("[data-workspace-split] [data-chat-header] h2")?.textContent ?? null;
 const mainComposer = () => document.querySelector("[data-testid='composer-editor']");
+/** Picks an item of the Open submenu in a chat's sidebar menu. */
 const rowMenu = async (id: string, item: string) => {
   await userEvent.click(
     page.elementLocator(document.querySelector(`[data-thread-item$="${id}"]`)!),
     { button: "right" },
   );
+  await userEvent.hover(page.getByRole("menuitem", { name: "Open", exact: true }));
   await userEvent.click(page.getByRole("menuitem", { name: item }));
 };
 
@@ -757,7 +759,7 @@ it("ends the split when either chat's tab closes", async () => {
 
 it("opens an existing chat from the sidebar menu and from the search", async () => {
   await using app = await openApp();
-  await rowMenu("beta", "Open in new tab");
+  await rowMenu("beta", "New tab");
   await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta"]);
   expect(activeTab()).toBe("Thread alpha");
 

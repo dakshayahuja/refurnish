@@ -2,56 +2,61 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ContextMenuItem, LocalApi, ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
+import type { MessageResolver } from "../i18n/messages";
 import { useWorkspaceTabsStore } from "../workspaceTabsStore";
 
-type WorkspaceMenuId = "workspace:tab" | "workspace:right" | "workspace:down";
+type WorkspaceMenuId = "workspace:open" | "workspace:tab" | "workspace:right" | "workspace:down";
 
 /**
- * Shows a thread's menu with the tab and split items on top. `onScreen` is the chat in the main
- * view, null without one, and undefined on a phone-sized window, which has no tabs.
+ * Shows a thread's menu with an Open submenu at the top of its second group. `onScreen` is the chat
+ * in the main view, null without one, and undefined on a phone-sized window, which has no tabs.
  */
 export function showWithWorkspaceItems(
   api: LocalApi,
   onScreen: string | null | undefined,
-  resolve: (message: string) => string,
+  resolve: MessageResolver,
 ) {
-  const workspaceItems: ContextMenuItem<WorkspaceMenuId>[] =
-    onScreen === undefined
-      ? []
-      : [
-          {
-            id: "workspace:tab",
-            label: resolve(msg("Open in new tab")),
-            icon: "message-square-plus",
-          },
-          ...(onScreen === null
-            ? []
-            : [
-                {
-                  id: "workspace:right" as const,
-                  label: resolve(msg("Split right")),
-                  icon: "split-right",
-                },
-                {
-                  id: "workspace:down" as const,
-                  label: resolve(msg("Split down")),
-                  icon: "split-down",
-                },
-              ]),
-        ];
   return <Id extends string>(
     items: ReadonlyArray<ContextMenuItem<Id>>,
     ...place: Tail<Parameters<LocalApi["contextMenu"]["show"]>>
-  ) =>
-    api.contextMenu.show<Id | WorkspaceMenuId>(
+  ) => {
+    if (onScreen === undefined) return api.contextMenu.show<Id | WorkspaceMenuId>(items, ...place);
+    const open: ContextMenuItem<Id | WorkspaceMenuId> = {
+      id: "workspace:open",
+      label: resolve(msg({ context: "submenu, where to open the chat" })`Open`),
+      icon: "square-arrow-out-up-right",
+      separatorBefore: true,
+      children: [
+        { id: "workspace:tab", label: resolve(msg("New tab")), icon: "message-square-plus" },
+        ...(onScreen === null
+          ? []
+          : [
+              {
+                id: "workspace:right" as const,
+                label: resolve(msg("Split right")),
+                icon: "split-right",
+              },
+              {
+                id: "workspace:down" as const,
+                label: resolve(msg("Split down")),
+                icon: "split-down",
+              },
+            ]),
+      ],
+    };
+    const secondGroup = items.findIndex((item) => item.separatorBefore);
+    const at = secondGroup === -1 ? items.length : secondGroup;
+    return api.contextMenu.show<Id | WorkspaceMenuId>(
       [
-        ...workspaceItems,
-        ...items.map((item, index) =>
-          index === 0 && workspaceItems.length > 0 ? { ...item, separatorBefore: true } : item,
-        ),
+        ...items.slice(0, at),
+        open,
+        ...items
+          .slice(at)
+          .map((item, index) => (index === 0 ? { ...item, separatorBefore: false } : item)),
       ],
       ...place,
     );
+  };
 }
 
 type Tail<List extends readonly unknown[]> = List extends readonly [unknown, ...infer Rest]
