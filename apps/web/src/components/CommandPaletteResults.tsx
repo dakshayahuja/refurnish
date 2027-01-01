@@ -559,7 +559,11 @@ const CommandPaletteResultPill = memo(function CommandPaletteResultPill(props: {
     <div
       ref={setNodeRef}
       // The list item cancels the press on its way up, and a cancelled press starts no drag.
-      onPointerDownCapture={(event) => listeners?.onPointerDown?.(event)}
+      // The pin button hides its release, which would leave a drag running.
+      onPointerDownCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest("button")) return;
+        listeners?.onPointerDown?.(event);
+      }}
       style={{ transform: DragCSS.Translate.toString(transform), transition }}
       className={cn(
         "group/pill min-w-0 overflow-hidden rounded-lg bg-popover inset-ring inset-ring-foreground/12 hover:inset-ring-foreground/20",

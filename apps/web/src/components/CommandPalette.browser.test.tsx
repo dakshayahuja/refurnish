@@ -20,12 +20,7 @@ const entities = vi.hoisted(() => ({
   activeThread: undefined as Thread | undefined,
   machines: [] as ReadonlyArray<{ readonly id: string; readonly name: string }>,
   handleNewThread: vi.fn(async () => undefined),
-  preloadThreadPullRequestsPanel: vi.fn(),
-}));
-vi.mock("./CommandPalette.logic", { spy: true });
-vi.mock("./chat/rightPanelSurfacePreload", async (original) => ({
-  ...(await original<typeof import("./chat/rightPanelSurfacePreload")>()),
-  preloadThreadPullRequestsPanel: entities.preloadThreadPullRequestsPanel,
+  togglePin: vi.fn((_group: { readonly displayName: string }) => undefined),
 }));
 vi.mock("../state/server", async (original) => {
   const actual = await original<typeof import("../state/server")>();
@@ -52,6 +47,14 @@ vi.mock("../hooks/useHandleNewThread", async (original) => {
     }),
   };
 });
+vi.mock("../hooks/useProjectGroupUpdate", async (original) => ({
+  ...(await original<typeof import("../hooks/useProjectGroupUpdate")>()),
+  useProjectPin: () => ({
+    canPinProjectGroup: () => true,
+    setProjectGroupPinned: () => undefined,
+    toggleProjectGroupPin: entities.togglePin,
+  }),
+}));
 vi.mock("../state/environments", async (original) => {
   const actual = await original<typeof import("../state/environments")>();
   return {
@@ -102,26 +105,7 @@ function setup(state: Partial<typeof entities> = {}) {
   entities.activeThread = state.activeThread;
   entities.machines = state.machines ?? [];
   entities.handleNewThread.mockClear();
-  entities.preloadThreadPullRequestsPanel.mockClear();
-}
-
-function setupThreadWithLinkedPullRequest() {
-  const thread = makeThreadFixture({
-    environmentId: EnvironmentId.make("local"),
-    pullRequests: [
-      {
-        host: "github.com",
-        repository: "acme/app",
-        number: 1,
-        url: "https://github.com/acme/app/pull/1",
-        source: "manual",
-        linkedAt: "2026-03-01T00:00:00.000Z",
-        snapshot: null,
-        stack: null,
-      },
-    ],
-  });
-  setup({ threads: [thread], activeThread: thread });
+  entities.togglePin.mockClear();
 }
 
 function makeProject(title: string, environmentId = "local"): Project {
@@ -345,6 +329,31 @@ describe("CommandPalette open intents", () => {
     await expect
       .poll(rows)
       .toEqual(["Pinned", "LAlimaDeskCtrl+1", "AAattic-apiAtticCtrl+2", "AWattic-webAtticCtrl+3"]);
+  });
+
+  it("still takes clicks on other rows after an unpin from a pill", async () => {
+    setup({
+      machines: [
+        { id: "local", name: "Desk" },
+        { id: "remote", name: "Attic" },
+      ],
+      projects: [
+        { ...makeProject("lima"), pinnedAt: "2026-03-02T00:00:00.000Z" },
+        makeProject("attic-web", "remote"),
+      ],
+    });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    openCommandPalette({ open: "new-thread-in" });
+
+    await userEvent.click(page.getByTitle("Unpin lima"));
+    await userEvent.hover(page.getByText("attic-web", { exact: true }));
+    await userEvent.click(page.getByTitle("Pin attic-web"));
+
+    expect(entities.togglePin.mock.calls.map(([group]) => group.displayName)).toEqual([
+      "lima",
+      "attic-web",
+    ]);
+    expect(entities.handleNewThread).not.toHaveBeenCalled();
   });
 
   it("lets Shift+Home and Shift+End select text in the search input", async () => {
