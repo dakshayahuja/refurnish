@@ -8,6 +8,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadShells } from "../state/threads";
 import {
   leavePanelTab,
+  revealTab,
   shownTab,
   type SplitDirection,
   useWorkspaceTabsStore,
@@ -83,7 +84,7 @@ export function splitWorkspaceChat(
   { threadKey, title }: { readonly threadKey: string; readonly title: string },
   direction: SplitDirection,
 ): boolean {
-  const { tabs, recentIds, openSplit, showTab } = useWorkspaceTabsStore.getState();
+  const { tabs, recentIds, openSplit } = useWorkspaceTabsStore.getState();
   const hidden = appAtomRegistry.get(environmentThreadShells.hiddenThreadKeysAtom);
   const stays = tabs.filter((tab) => {
     const ref = parseScopedThreadKey(tab.threadKey);
@@ -95,7 +96,7 @@ export function splitWorkspaceChat(
     return false;
   }
   leavePanelTab(threadKey);
-  showTab(left.id);
+  revealTab(left);
   openSplit({ threadKey, title }, direction);
   return true;
 }

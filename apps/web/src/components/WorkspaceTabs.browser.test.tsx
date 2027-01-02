@@ -527,6 +527,76 @@ it("splits with a tab dropped on an edge, also the tab on screen", async () => {
   expect(splitSide()).toBe("down");
 });
 
+/** Drags a tab of a split over the other side, and lets go `x` of the way along a tab or the chat. */
+async function dragOver(from: Element, to: () => Element, x = 0.5) {
+  const start = from.getBoundingClientRect();
+  const fire = (target: Element, type: string, clientX: number, clientY: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, isPrimary: true, buttons: 1, clientX, clientY }),
+    );
+  fire(from, "pointerdown", start.x + 5, start.y + 5);
+  fire(document.body, "pointermove", start.x + 20, start.y + 5);
+  await expect.poll(() => document.querySelector("[data-side-drop]")).not.toBeNull();
+  const area = document.querySelector("[data-side-drop]")!;
+  const { left, top, width, height } = to().getBoundingClientRect();
+  const point = [left + width * x, top + height / 2] as const;
+  expect(document.elementFromPoint(...point)?.closest("[data-side-drop]")).toBe(area);
+  fire(area, "pointermove", ...point);
+  await expect.poll(() => area.querySelector("span, [data-tab-drop-spot]")).not.toBeNull();
+  fire(area, "pointerup", ...point);
+  await expect.poll(() => document.querySelector("[data-side-drop]")).toBeNull();
+}
+
+it("moves a tab to the other side by dragging or from its menu", async () => {
+  await using app = await openApp();
+  await clickRow("gamma");
+  await rowMenu("beta", "Split right");
+  await expect.poll(secondTitle).toBe("Thread beta");
+
+  await dragOver(tab("Thread alpha").element(), () => secondTab("Thread beta").element(), 0.1);
+  await expect.poll(secondTabs).toEqual(["Thread alpha", "Thread beta"]);
+  expect([tabNames(), secondTitle()]).toEqual([["Thread gamma"], "Thread alpha"]);
+  await expect.poll(() => path(app)).toBe("alpha");
+  await expect.element(secondChat().getByTestId("composer-editor")).toHaveFocus();
+
+  // Dropped on the chat itself, it goes last. The chat left behind stays on its side.
+  await dragOver(secondTab("Thread alpha").element(), () =>
+    document.querySelector("[data-chat-column]")!,
+  );
+  await expect.poll(tabNames).toEqual(["Thread gamma", "Thread alpha"]);
+  expect([activeTab(), secondTitle()]).toEqual(["Thread alpha", "Thread beta"]);
+  await expect.element(page.getByTestId("composer-editor").first()).toHaveFocus();
+
+  // A terminal takes its chat along, and the last tab takes the side with it.
+  await newTerminal();
+  await userEvent.click(tab("Terminal 1"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Move to the other side" }));
+  await expect.poll(secondTabs).toEqual(["Thread beta", "Thread alpha", "Terminal 1"]);
+  await expect.element(secondTab("Terminal 1")).toHaveAttribute("aria-current", "page");
+  expect(activeTab()).toBe("Thread gamma");
+  await userEvent.click(tab("Thread gamma"), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Move to the other side" }));
+  await expect.poll(splitSide).toBeUndefined();
+  expect(tabNames()).toEqual(["Thread beta", "Thread alpha", "Terminal 1", "Thread gamma"]);
+  expect([activeTab(), path(app)]).toEqual(["Thread gamma", "gamma"]);
+});
+
+it("moves a project's empty new chat to the side that asks for one", async () => {
+  await using _app = await openApp();
+  const newChat = async (bar: ReturnType<typeof nav>) => {
+    await userEvent.click(bar.getByRole("button", { name: "New tab" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "New chat" }));
+  };
+  await rowMenu("beta", "Split right");
+  await expect.poll(secondTitle).toBe("Thread beta");
+  await newChat(nav());
+  await expect.poll(tabNames).toEqual(["Thread alpha", "New thread"]);
+  await newChat(secondNav());
+  await expect.poll(secondTabs).toEqual(["Thread beta", "New thread"]);
+  expect([tabNames(), activeTab()]).toEqual([["Thread alpha"], "Thread alpha"]);
+  await expect.element(secondChat().getByTestId("composer-editor")).toHaveFocus();
+});
+
 it("takes a chat dragged from the sidebar as a tab where it is dropped", async () => {
   await using app = await openApp();
   await clickRow("beta");

@@ -84,6 +84,7 @@ import {
   enterPanelTab,
   leavePanelTab,
   panelTabId,
+  revealTab,
   shownPanelTab,
   shownTab,
   sideOf,
@@ -126,7 +127,7 @@ import { ScrollArea } from "./ui/scroll-area";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { useSidebarMobile } from "./ui/sidebar";
 import { useNewTabKey } from "./newTabKey";
-import { SplitDropArea } from "./SplitDropArea";
+import { type SideDrop, SideDropArea, SplitDropArea } from "./SplitDropArea";
 import { TabDropSpot } from "./TabDropSpot";
 import { TabNumbersContext, useTabJumpKeys } from "./tabJumpKeys";
 import { SPLIT_TOP_PROPERTY, SPLIT_WIDTH_PROPERTY, WorkspaceSplit } from "./WorkspaceSplit";
@@ -283,21 +284,12 @@ function useTabActions(threadKey: string | null, body: HTMLElement | null) {
     const shown = shownTab(state, second);
     if (shown) void goTo(shown.threadKey, true);
   };
-  /** Makes a tab the one its side shows. */
-  const reveal = (tab: WorkspaceTab) => {
-    const store = useWorkspaceTabsStore.getState();
-    if (shownTab(store, isSecond(tab))?.id === tab.id) return;
-    const ref = parseScopedThreadKey(tab.threadKey);
-    if (tab.kind === "chat") leavePanelTab(tab.threadKey);
-    else if (ref !== null) enterPanelTab(ref, tab.surfaceId);
-    store.showTab(tab.id);
-  };
   const activate = (tab: WorkspaceTab) => {
     const store = useWorkspaceTabsStore.getState();
     const isNew = shownTab(store, isSecond(tab))?.id !== tab.id;
     useWorkspaceTabsStore.setState({ secondUsed: store.split !== null && isSecond(tab) });
     releaseFocus(body, isSecond(tab));
-    reveal(tab);
+    revealTab(tab);
     const ref = parseScopedThreadKey(tab.threadKey);
     if (isNew && tab.kind === "panel" && ref !== null) {
       const surface = selectThreadRightPanelState(
@@ -327,11 +319,19 @@ function useTabActions(threadKey: string | null, body: HTMLElement | null) {
       return;
     }
     closeChats(ids);
-    if (other !== undefined) reveal(other);
+    if (other !== undefined) revealTab(other);
     if (used === undefined) void navigate({ to: "/" });
     else if (used !== shownTab(state, state.secondUsed)) void activate(used);
   };
-  return { takeSide, activate, close, goTo };
+  /** Shows a tab on the other side, before another tab or last. */
+  const moveOver = (tab: WorkspaceTab, beforeId: string | null = null) => {
+    revealTab(tab);
+    useWorkspaceTabsStore.getState().moveToSide(tab.id, !isSecond(tab), beforeId);
+    const left = shownTab(useWorkspaceTabsStore.getState(), isSecond(tab));
+    if (left !== undefined && left.threadKey !== tab.threadKey) revealTab(left);
+    void goTo(tab.threadKey);
+  };
+  return { takeSide, activate, close, goTo, moveOver };
 }
 type TabActions = ReturnType<typeof useTabActions>;
 
@@ -571,19 +571,33 @@ function WorkspaceTabStrip({
   // Where the workspace is, while a chat's tab is dragged.
   const [dropBounds, setDropBounds] = useState<DOMRect | null>(null);
   const dropEdge = useRef<SplitDirection | null>(null);
+  // The other side's strip, while a tab of a split is dragged.
+  const [otherStrip, setOtherStrip] = useState<HTMLElement | null>(null);
+  const sideDrop = useRef<SideDrop | null>(null);
   const splitWith = (tab: Extract<WorkspaceTab, { kind: "chat" }>, direction: SplitDirection) => {
     if (splitWorkspaceChat(tab, direction)) void actions.goTo(tab.threadKey);
   };
+  const endDrag = () => {
+    setDropBounds(null);
+    setOtherStrip(null);
+  };
   const onDragStart = ({ active }: DragStartEvent) => {
     dropEdge.current = null;
+    sideDrop.current = null;
+    if (split !== null) {
+      const strips = document.querySelectorAll<HTMLElement>("[data-workspace-tabs]");
+      setOtherStrip([...strips].find((entry) => entry !== strip) ?? null);
+      return;
+    }
     const content = strip?.nextElementSibling;
     if (!content || !tabs.some((tab) => tab.id === active.id && tab.kind === "chat")) return;
     setDropBounds(content.getBoundingClientRect());
   };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    setDropBounds(null);
+    endDrag();
     const tab = tabs.find((entry) => entry.id === active.id);
-    if (dropEdge.current !== null && tab?.kind === "chat") splitWith(tab, dropEdge.current);
+    if (sideDrop.current !== null && tab) actions.moveOver(tab, sideDrop.current.beforeId);
+    else if (dropEdge.current !== null && tab?.kind === "chat") splitWith(tab, dropEdge.current);
     else if (over) useWorkspaceTabsStore.getState().moveTab(String(active.id), String(over.id));
   };
 
@@ -607,6 +621,12 @@ function WorkspaceTabStrip({
     const tab = tabs.find((entry) => entry.id === id);
     if (tab) void actions.activate(tab);
   });
+  /** A project's empty new chat is used again, and may have its tab on the other side. */
+  const takeNewChat = (key: string) => {
+    const other = sideTabs(useWorkspaceTabsStore.getState().tabs, !second);
+    const tab = other.find((entry) => entry.id === chatTabId(key));
+    if (tab && other.some((entry) => entry.threadKey !== key)) actions.moveOver(tab);
+  };
   const closeOthers = (list: readonly WorkspaceTab[], kept?: WorkspaceTab) =>
     actions.close(
       list
@@ -646,7 +666,7 @@ function WorkspaceTabStrip({
             modifiers={TAB_DRAG_MODIFIERS}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
-            onDragCancel={() => setDropBounds(null)}
+            onDragCancel={endDrag}
           >
             <SortableContext
               items={tabs.map((tab) => tab.id)}
@@ -662,6 +682,7 @@ function WorkspaceTabStrip({
                       main={isRouted && tab.threadKey === threadKey}
                       beside={split !== null}
                       onSplit={(direction) => splitWith(tab, direction)}
+                      onMoveOver={() => actions.moveOver(tab)}
                       onActivate={() => void actions.activate(tab)}
                       onClose={() => actions.close([tab.id])}
                       onCloseOthers={() => closeOthers(tabs, tab)}
@@ -672,6 +693,7 @@ function WorkspaceTabStrip({
                       key={tab.id}
                       tab={tab}
                       active={tab.id === activeId}
+                      onMoveOver={split === null ? undefined : () => actions.moveOver(tab)}
                       onActivate={() => void actions.activate(tab)}
                     />
                   ),
@@ -686,6 +708,7 @@ function WorkspaceTabStrip({
         tabs={tabs}
         canSplit={split === null}
         onShowChat={() => leavePanelTab(threadKey)}
+        onNewChat={takeNewChat}
       />
       {second && split !== null ? <SplitControls split={split} makesRoom={makesRoom} /> : null}
       <TabDropSpot
@@ -698,6 +721,14 @@ function WorkspaceTabStrip({
           bounds={dropBounds}
           onEdge={(edge) => {
             dropEdge.current = edge;
+          }}
+        />
+      )}
+      {otherStrip === null ? null : (
+        <SideDropArea
+          strip={otherStrip}
+          onDrop={(drop) => {
+            sideDrop.current = drop;
           }}
         />
       )}
@@ -812,6 +843,7 @@ function ChatTab({
   main,
   beside,
   onSplit,
+  onMoveOver,
   onActivate,
   onClose,
   onCloseOthers,
@@ -824,6 +856,7 @@ function ChatTab({
   /** There are two sides. */
   readonly beside: boolean;
   readonly onSplit: (direction: SplitDirection) => void;
+  readonly onMoveOver: () => void;
   readonly onActivate: () => void;
   readonly onClose: () => void;
   readonly onCloseOthers: () => void;
@@ -894,7 +927,7 @@ function ChatTab({
       }
       menu={
         <>
-          {beside ? null : <SplitMenuItems onSplit={onSplit} />}
+          {beside ? <MoveOverItem onClick={onMoveOver} /> : <SplitMenuItems onSplit={onSplit} />}
           <MenuSeparator />
           {tab.preview ? (
             <MenuItem onClick={keep}>
@@ -934,13 +967,24 @@ function SplitMenuItems({ onSplit }: { readonly onSplit: (direction: SplitDirect
   );
 }
 
+function MoveOverItem({ onClick }: { readonly onClick: () => void }) {
+  return (
+    <MenuItem onClick={onClick}>
+      <T>Move to the other side</T>
+    </MenuItem>
+  );
+}
+
 function PanelTab({
   tab,
   active,
+  onMoveOver,
   onActivate,
 }: {
   readonly tab: Extract<WorkspaceTab, { kind: "panel" }>;
   readonly active: boolean;
+  /** Set when there are two sides. */
+  readonly onMoveOver: (() => void) | undefined;
   readonly onActivate: () => void;
 }) {
   const ref = parseScopedThreadKey(tab.threadKey)!;
@@ -975,6 +1019,7 @@ function PanelTab({
       icon={<Icon className="size-3.5 shrink-0" />}
       menu={
         <>
+          {onMoveOver ? <MoveOverItem onClick={onMoveOver} /> : null}
           <MenuItem onClick={moveToSidePanel}>
             <T>Move to side panel</T>
           </MenuItem>
@@ -1114,11 +1159,14 @@ function AddTabMenu({
   tabs,
   canSplit,
   onShowChat,
+  onNewChat,
 }: {
   readonly threadKey: string;
   readonly tabs: readonly WorkspaceTab[];
   readonly canSplit: boolean;
   readonly onShowChat: () => void;
+  /** Gets the key of the new chat once it is on screen. */
+  readonly onNewChat: (threadKey: string) => void;
 }) {
   const gt = useGT();
   const ref = parseScopedThreadKey(threadKey);
@@ -1135,7 +1183,11 @@ function AddTabMenu({
       activeDraftThread: newThread.activeDraftThread,
       activeThread: newThread.activeThread ?? undefined,
       defaultProjectRef: newThread.defaultProjectRef,
-      handleNewThread: newThread.handleNewThread,
+      handleNewThread: async (project) => {
+        const opened = await newThread.handleNewThread(project);
+        if (opened)
+          onNewChat(scopedThreadKey(scopeThreadRef(project.environmentId, opened.threadId)));
+      },
     });
   };
   const openTerminal = () => {

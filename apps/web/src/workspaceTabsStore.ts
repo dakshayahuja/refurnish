@@ -558,6 +558,17 @@ export function enterPanelTab(ref: ScopedThreadRef, surfaceId: string, open?: ()
   }));
 }
 
+/** Makes a tab the one its side shows, with its thread's panel to match. */
+export function revealTab(tab: WorkspaceTab) {
+  const ref = parseScopedThreadKey(tab.threadKey);
+  if (ref === null) return;
+  const { panelViews, showTab } = useWorkspaceTabsStore.getState();
+  if (tab.kind === "chat") leavePanelTab(tab.threadKey);
+  else if (shownPanelTab(panelViews, tab.threadKey, panelOf(ref)) !== tab.surfaceId)
+    enterPanelTab(ref, tab.surfaceId);
+  showTab(tab.id);
+}
+
 /**
  * The user sent something to this thread or answered its request, so its tab lasts. A side chat or
  * a subagent has no tab of its own: then it was done from the chat on screen.

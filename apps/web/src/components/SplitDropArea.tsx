@@ -1,9 +1,10 @@
 import { T } from "gt-react";
-import { type PointerEvent, useState } from "react";
+import { type ComponentProps, type PointerEvent, type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "../lib/utils";
 import type { SplitDirection } from "../workspaceTabsStore";
+import { spotAt, TabDropMark } from "./TabDropSpot";
 
 /** Past this share of the workspace, a dragged tab is over that side. */
 const EDGE = 2 / 3;
@@ -33,27 +34,94 @@ export function SplitDropArea({
   };
   const onPointerMove = (event: PointerEvent) =>
     change(edgeAt(bounds, event.clientX, event.clientY));
-  return createPortal(
-    <div
+  return (
+    <DropCover
       data-split-drop={edge ?? ""}
+      bounds={bounds}
       onPointerMove={onPointerMove}
       onPointerLeave={() => change(null)}
-      style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
-      className="fixed z-100 [-webkit-app-region:no-drag]"
     >
       {edge === null ? null : (
-        <div
-          className={cn(
-            "absolute flex items-center justify-center rounded-lg border-2 border-primary/60 bg-primary/10",
-            edge === "right" ? "inset-y-1 right-1 left-1/2" : "inset-x-1 top-1/2 bottom-1",
-          )}
+        <DropMark
+          className={edge === "right" ? "inset-y-1 right-1 left-1/2" : "inset-x-1 top-1/2 bottom-1"}
         >
-          <span className="rounded-md bg-popover px-2.5 py-1 text-sm text-popover-foreground shadow-md">
-            {edge === "right" ? <T>Split right</T> : <T>Split down</T>}
-          </span>
-        </div>
+          {edge === "right" ? <T>Split right</T> : <T>Split down</T>}
+        </DropMark>
       )}
-    </div>,
+    </DropCover>
+  );
+}
+
+/** Where a dragged tab goes on the other side: before a tab of its strip, or last for null. */
+export interface SideDrop {
+  readonly beforeId: string | null;
+}
+
+/** Covers the other side of a split while a tab is dragged, and marks where the tab would go. */
+export function SideDropArea({
+  strip,
+  onDrop,
+}: {
+  /** The other side's tabs, at the top of that side. */
+  readonly strip: HTMLElement;
+  readonly onDrop: (drop: SideDrop | null) => void;
+}) {
+  const [point, setPoint] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  const spot = point === null ? null : spotAt(strip, point);
+  const change = (next: typeof point) => {
+    setPoint(next);
+    onDrop(next === null ? null : { beforeId: spotAt(strip, next)?.beforeId ?? null });
+  };
+  return (
+    <DropCover
+      data-side-drop=""
+      bounds={strip.parentElement!.getBoundingClientRect()}
+      onPointerMove={(event) => change({ x: event.clientX, y: event.clientY })}
+      onPointerLeave={() => change(null)}
+    >
+      <div className="relative" style={{ height: strip.offsetHeight }}>
+        {spot === null ? null : <TabDropMark left={spot.left} />}
+      </div>
+      {point === null || spot !== null ? null : (
+        <DropMark className="inset-1">
+          <T>Move to this side</T>
+        </DropMark>
+      )}
+    </DropCover>
+  );
+}
+
+function DropCover({
+  bounds,
+  ...props
+}: Omit<ComponentProps<"div">, "className" | "style"> & { readonly bounds: DOMRect }) {
+  return createPortal(
+    <div
+      {...props}
+      style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
+      className="fixed z-100 [-webkit-app-region:no-drag]"
+    />,
     document.body,
+  );
+}
+
+function DropMark({
+  className,
+  children,
+}: {
+  readonly className: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "absolute flex items-center justify-center rounded-lg border-2 border-primary/60 bg-primary/10",
+        className,
+      )}
+    >
+      <span className="rounded-md bg-popover px-2.5 py-1 text-sm text-popover-foreground shadow-md">
+        {children}
+      </span>
+    </div>
   );
 }

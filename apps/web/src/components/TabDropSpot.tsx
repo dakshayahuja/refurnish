@@ -6,7 +6,7 @@ import { useWorkspaceTabsStore } from "../workspaceTabsStore";
 import { useThreadContextDragGhost, useThreadContextDrop } from "./chat/threadContextDrag";
 
 /** The place between two tabs under the pointer, or null when it is not over the strip. */
-function spotAt(strip: HTMLElement, { x, y }: { readonly x: number; readonly y: number }) {
+export function spotAt(strip: HTMLElement, { x, y }: { readonly x: number; readonly y: number }) {
   const bounds = strip.getBoundingClientRect();
   if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
   const tabs = [...strip.querySelectorAll<HTMLElement>("[data-workspace-tab]")].map((tab) => ({
@@ -46,10 +46,14 @@ export function TabDropSpot({
     }
   });
   if (spot === null) return null;
+  return <TabDropMark left={spot.left} />;
+}
+
+export function TabDropMark({ left }: { readonly left: number }) {
   return (
     <div
       data-tab-drop-spot=""
-      style={{ left: spot.left }}
+      style={{ left }}
       className="pointer-events-none absolute bottom-1 h-7 w-0.5 rounded-full bg-primary"
     />
   );
