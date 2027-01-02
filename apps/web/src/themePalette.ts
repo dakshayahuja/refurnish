@@ -72,6 +72,7 @@ import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
+import claudeTheme from "./themes/claude.json";
 
 export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
 export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
@@ -377,6 +378,14 @@ function readStoredEnvironmentThemes(): ReadonlyArray<ThemeDefinition> {
   }
 }
 
+let bundledThemes: ReadonlyArray<ThemeDefinition> | null = null;
+
+// A machine's own file with the same id wins, so edits to it still show.
+function withBundledThemes(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<ThemeDefinition> {
+  const bundled = (bundledThemes ??= publishedThemeDefinitions([claudeTheme as EnvironmentTheme]));
+  return [...themes, ...bundled.filter((ours) => !themes.some((theme) => theme.id === ours.id))];
+}
+
 /**
  * Falls back to the last published set while the server connects, so boot and the
  * first render paint the selected palette. Kept alive because theme lookups read it
@@ -384,14 +393,24 @@ function readStoredEnvironmentThemes(): ReadonlyArray<ThemeDefinition> {
  */
 export const environmentThemeDefinitionsAtom = Atom.make((get) => {
   const published = get(publishedThemesAtom);
-  const definitions =
-    published === null ? readStoredEnvironmentThemes() : publishedThemeDefinitions(published);
+  const definitions = withBundledThemes(
+    published === null ? readStoredEnvironmentThemes() : publishedThemeDefinitions(published),
+  );
   const previous = Option.getOrNull(get.self<ReadonlyArray<ThemeDefinition>>());
   return previous !== null && Equal.equals(previous, definitions) ? previous : definitions;
 }).pipe(Atom.keepAlive, Atom.withLabel("web-environment-theme-definitions"));
 
+/** index.html paints from this copy before the app loads, so it needs the bundled themes too. */
+export function storeThemesForNextLaunch() {
+  storeEnvironmentThemes(getEnvironmentThemes());
+}
+
 export function storePublishedEnvironmentThemes(definitions: ReadonlyArray<ThemeDefinition>) {
   if (appAtomRegistry.get(publishedThemesAtom) === null) return;
+  storeEnvironmentThemes(definitions);
+}
+
+function storeEnvironmentThemes(definitions: ReadonlyArray<ThemeDefinition>) {
   try {
     window.localStorage.setItem(ENVIRONMENT_THEMES_STORAGE_KEY, JSON.stringify(definitions));
   } catch {

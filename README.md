@@ -90,6 +90,16 @@ Alcove sits directly on a nightly version of T3 Code. One commit on top of that 
 
 - Switches, main buttons, the send button and focus use the theme's accent, which is blue by default as in T3 Code. Settings keep refurnish's layout without boxes.
 
+**Claude theme**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/alcove-claude-dark.webp">
+  <img src="docs/alcove-claude-light.webp" alt="The same window in the Claude theme, with warm greys and a clay accent.">
+</picture>
+
+- The [Claude theme](https://t3themes.com/themes/claude) by timvdhoorn is built in, light and dark. Turn it on in **Settings > Appearance**, and pick another theme there to turn it off.
+- It changes colours only. If your machine's T3 Code themes folder has its own `claude.json`, that one is used.
+
 **Message box**
 
 - It grows to 40% of the window height, up to 24 rem, before it scrolls. Two chats one above the other keep a smaller limit.
@@ -105,6 +115,7 @@ Alcove sits directly on a nightly version of T3 Code. One commit on top of that 
 | [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend)                                       | The settled days, recent models, edit box, table frame and taller message box |
 | [Better T3](https://github.com/paolo-auletta/better-t3) and [T3 Usage Card](https://github.com/augiefra/t3-usage-card) | The idea for the run-out time                                                 |
 | [Deepusleepy's model picker](https://github.com/Deepusleepy/t3code/tree/feat/model-picker-redesign)                    | The idea for the effort bars                                                  |
+| [Claude theme](https://t3themes.com/themes/claude) by timvdhoorn                                                       | The Claude theme                                                              |
 
 [THIRD-PARTY.md](THIRD-PARTY.md) names the code that was adapted, with its licenses.
 

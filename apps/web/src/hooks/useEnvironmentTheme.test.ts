@@ -15,6 +15,7 @@ vi.mock(import("./useTheme"), () => ({ refreshTheme }) as never);
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   createVividThemeColors,
+  environmentThemeDefinitionsAtom,
   getStandardThemeColors,
   getThemeDefinition,
   publishedThemeDefinitions,
@@ -83,5 +84,22 @@ describe("environment themes", () => {
 
     appAtomRegistry.set(publishedThemes.atom, [{ ...NIGHTFALL_THEME, name: "Nightfall 2" }]);
     expect(getThemeDefinition("nightfall")?.label).toBe("Nightfall 2");
+  });
+
+  it("offers the Claude theme on every machine, and a machine's own copy of it first", () => {
+    const bundled = getThemeDefinition("claude");
+    expect(bundled?.label).toBe("Claude");
+    expect(bundled?.colors.accent).toBe(toCanonicalThemeColor("#d97757"));
+    expect(bundled?.variants?.light).toBeDefined();
+
+    appAtomRegistry.set(publishedThemes.atom, [
+      { ...NIGHTFALL_THEME, id: "claude", name: "My Claude" },
+    ]);
+    expect(
+      appAtomRegistry
+        .get(environmentThemeDefinitionsAtom)
+        .filter((theme) => theme.id === "claude")
+        .map((theme) => theme.label),
+    ).toEqual(["My Claude"]);
   });
 });

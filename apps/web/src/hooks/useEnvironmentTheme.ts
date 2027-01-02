@@ -4,6 +4,7 @@ import { subscribeAtomChanges } from "../rpc/atomRegistry";
 import {
   environmentThemeDefinitionsAtom,
   storePublishedEnvironmentThemes,
+  storeThemesForNextLaunch,
   type ThemeDefinition,
 } from "../themePalette";
 import { refreshTheme } from "./useTheme";
@@ -17,6 +18,7 @@ export function useEnvironmentThemeDefinitions(): ReadonlyArray<ThemeDefinition>
  * only land if the active theme is re-applied.
  */
 export function startEnvironmentThemeRepaint(): () => void {
+  storeThemesForNextLaunch();
   return subscribeAtomChanges(environmentThemeDefinitionsAtom, (definitions) => {
     storePublishedEnvironmentThemes(definitions);
     refreshTheme({ preservePreview: true });
