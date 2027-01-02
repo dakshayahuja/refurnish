@@ -69,6 +69,8 @@ export function FileSurfaceAction(props: {
         )
       }
       label={props.label}
+      // Above, it would cover Open in panel in the file pop-up.
+      side="bottom"
     />
   );
 }
