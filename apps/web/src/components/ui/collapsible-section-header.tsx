@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "~/classicIcons";
 import { cn } from "../../lib/utils";
 
 const tones = {
@@ -18,27 +18,31 @@ export function CollapsibleSectionHeader({
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded?: boolean | undefined;
   tone?: keyof typeof tones;
-  variant?: "default" | "panel";
+  /** `plain` is the title and its count alone: no rule, no chevron. Closed, it reads fainter. */
+  variant?: "default" | "panel" | "plain";
   accessory?: ReactNode;
 }) {
+  const plain = variant === "plain";
   const className = cn(
     "flex h-8 w-full items-center gap-2 rounded-md text-left text-xs font-medium",
     expanded !== undefined
       ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       : "select-none",
     variant === "panel" ? "ps-2 pe-2.5" : "px-2",
-    tones[tone].label,
+    plain && !expanded && tone === "muted" ? "text-sidebar-muted-foreground/60" : tones[tone].label,
   );
   const content = (
     <>
       <span className="min-w-0 truncate">{children}</span>
-      <span
-        aria-hidden
-        // A header with a trailing count drops its rule so it doesn't read as a leader.
-        className={cn("h-px min-w-2 flex-1", tones[tone].line, accessory && "invisible")}
-      />
+      {plain ? null : (
+        <span
+          aria-hidden
+          // A header with a trailing count drops its rule so it doesn't read as a leader.
+          className={cn("h-px min-w-2 flex-1", tones[tone].line, accessory && "invisible")}
+        />
+      )}
       {accessory}
-      {expanded !== undefined ? (
+      {expanded !== undefined && !plain ? (
         <ChevronDownIcon
           aria-hidden
           className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}

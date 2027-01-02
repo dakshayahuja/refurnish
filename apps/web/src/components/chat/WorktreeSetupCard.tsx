@@ -14,7 +14,7 @@ import {
   XIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";

@@ -17,7 +17,8 @@ const CITATION_HIGHLIGHT_FADE_MS = 450;
 const CITATION_HIGHLIGHT_TOTAL_MS =
   1.5 * CITATION_PULSE_DURATION_MS + CITATION_HIGHLIGHT_HOLD_MS + CITATION_HIGHLIGHT_FADE_MS;
 const CITATION_HIGHLIGHT_OPACITY = "--assistant-citation-highlight-opacity";
-const CITATION_HIGHLIGHT_PEAK = 1;
+/** A foreground tint, as strong as the selection it came from. */
+const CITATION_HIGHLIGHT_PEAK = 0.14;
 const COMMENT_HIGHLIGHT_NAME = "t3-assistant-citation-comment";
 /** On the quoted message, not an ancestor: its `::highlight` rule restyles everything under it. */
 const COMMENT_HIGHLIGHT_MARKER = "data-citation-comment-highlights";

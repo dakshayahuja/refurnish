@@ -3,7 +3,7 @@ import {
   managedCapabilityDenial,
 } from "@t3tools/client-runtime/contract-labels";
 import { useAuth } from "@clerk/react";
-import { TriangleAlertIcon, XIcon } from "lucide-react";
+import { TriangleAlertIcon, XIcon } from "~/classicIcons";
 import { hiddenSettingInUse, hiddenSettingsVisible } from "@t3tools/client-runtime/hidden-settings";
 import { T, useGT, useMessages } from "gt-react";
 

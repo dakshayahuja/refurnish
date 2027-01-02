@@ -10,7 +10,7 @@ import {
   EyeOffIcon,
   KeyRoundIcon,
   TriangleAlertIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { useState } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -38,7 +38,7 @@ interface PastedSecretChipsProps {
 export function PastedSecretChips(props: PastedSecretChipsProps) {
   const seen = new Set(props.savedNames);
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex shrink-0 gap-1.5">
       {props.items.map((item) => {
         const duplicate = seen.has(item.name);
         seen.add(item.name);

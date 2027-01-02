@@ -1,4 +1,5 @@
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CircleAlertIcon, RefreshCwIcon } from "~/classicIcons";
 import {
   createContext,
   use,
@@ -35,6 +36,17 @@ export function useThreadNowDisclosure(): ThreadNowDisclosureState {
   return ctx ?? { open: fallbackOpen, setOpen: setFallbackOpen, panelId: fallbackPanelId };
 }
 
+/** Holds one Details toggle and its panel, for a line drawn outside the timeline. */
+export function ThreadNowDisclosure({ children }: { readonly children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <ThreadNowDisclosureContext value={{ open, setOpen, panelId }}>
+      {children}
+    </ThreadNowDisclosureContext>
+  );
+}
+
 /** A line of thread state for the end of the timeline. */
 export interface ThreadNowItem {
   readonly id: string;
@@ -42,6 +54,18 @@ export interface ThreadNowItem {
   readonly title: ReactNode;
   readonly description?: ReactNode;
   readonly actions?: ReactNode;
+  /** The child threads this line already names, so a list beside it can leave them out. */
+  readonly childThreadIds?: ReadonlyArray<ThreadId>;
+  /** The composer separates the background process from the current turn. */
+  readonly background?: {
+    readonly summary: string;
+    readonly preview: string;
+    readonly command: boolean;
+    readonly startedAtMs: number | null;
+    readonly controls: ReactNode;
+    /** What Details opens, below the command. */
+    readonly details: ReactNode;
+  };
   readonly details?: ReactNode;
 }
 

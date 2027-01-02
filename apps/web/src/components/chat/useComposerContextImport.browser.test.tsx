@@ -311,7 +311,12 @@ it.each([
   }
   const draft = store.getComposerDraft(target)!;
   expect(draft.prompt).toBe(
-    edit === "delete" || edit === "delete-annotation" ? "Keep this edit" : pastedPrompt,
+    edit === "delete" || edit === "delete-annotation"
+      ? "Keep this edit"
+      : // A restored draft keeps its image in the tray and out of the prompt text.
+        edit === "reload"
+        ? ""
+        : pastedPrompt,
   );
   const attachments = kind === "file" ? draft.files : draft.images;
   if (edit === "marker") {

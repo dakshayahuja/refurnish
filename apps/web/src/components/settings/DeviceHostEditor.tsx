@@ -2,7 +2,7 @@ import { T, useGT, plural, part } from "gt-react";
 import { useState } from "react";
 import * as Option from "effect/Option";
 import type { SshDeviceHostConfig } from "@t3tools/contracts/device";
-import { CheckIcon, ChevronDownIcon, MonitorIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, MonitorIcon, XIcon } from "~/classicIcons";
 import { insertLocalizedDigits } from "~/lib/localizedDigits";
 import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -221,7 +221,7 @@ function DeviceHostEditorForm({
         <Collapsible
           open={checksOpen}
           onOpenChange={(open) => setExpandedChecks({ key: connectionKey, open })}
-          render={<div className="rounded-lg border border-border/60" />}
+          render={<div className="rounded-lg border border-(--calm-page-line)" />}
         >
           <div className="flex items-center justify-between gap-3 px-3 py-2.5">
             {targets.length === 1 ? (
@@ -260,7 +260,9 @@ function DeviceHostEditorForm({
           </div>
           {results ? (
             <CollapsiblePanel
-              render={<ul className="border-t border-border/60 divide-y divide-border/40" />}
+              render={
+                <ul className="border-t border-(--calm-page-line) divide-y divide-(--calm-page-line)" />
+              }
             >
               {targets.map((target) => {
                 const result = results[target.environmentId];

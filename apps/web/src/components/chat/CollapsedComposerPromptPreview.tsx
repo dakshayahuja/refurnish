@@ -15,7 +15,7 @@ import {
   MousePointerClickIcon,
   QuoteIcon,
   TerminalIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import type { ReactElement, ReactNode } from "react";
 
 import { splitPromptIntoComposerSegments } from "@t3tools/client-runtime/composer-editor/mentions";
@@ -25,6 +25,7 @@ import type {
   ComposerDraftContextRecords,
 } from "../composerContextPresentation";
 import { ContextChip, ContextChipLabel } from "../ContextChip";
+import { middleTruncateAttachmentName } from "../composerInlineChip";
 import { ContextChipShell } from "../contextChipParts";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { SavedSecretChip } from "./SavedSecretChip";
@@ -102,7 +103,7 @@ function renderSegments(
             key={key}
             kind="mention"
             icon={<PierreEntryIcon pathValue={segment.path} kind="file" theme={props.theme} />}
-            label={fileDisplayName(segment.path)}
+            label={middleTruncateAttachmentName(fileDisplayName(segment.path))}
           />
         );
       case "context-reference": {

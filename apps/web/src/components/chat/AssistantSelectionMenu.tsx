@@ -1,8 +1,9 @@
 import { useGT } from "gt-react";
-import { MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
+import { MessagesSquareIcon, QuoteIcon, Volume2Icon } from "~/classicIcons";
 import { Button } from "../ui/button";
 import { use, type ComponentPropsWithRef, type MouseEventHandler, type Ref } from "react";
 import { HiddenThreadContext } from "./backgroundThread";
+import "./AssistantSelectionToolbar.css";
 
 export function AssistantSelectionMenu({
   ref,
@@ -32,9 +33,10 @@ export function AssistantSelectionMenu({
       onKeyUp={onKeyUp}
       role="toolbar"
       data-assistant-selection-menu=""
+      data-assistant-selection-toolbar=""
       tabIndex={-1}
       aria-label={gt`Selection actions`}
-      className={`${className} z-50 flex flex-wrap gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg`}
+      className={`${className} z-50 flex flex-wrap`}
       onPointerDown={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         event.stopPropagation();

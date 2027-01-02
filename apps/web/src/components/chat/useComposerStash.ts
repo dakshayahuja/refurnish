@@ -493,13 +493,10 @@ export function useComposerStash(input: {
         }
       }
       if (markerReplacements.length > 0) {
-        addComposerDraftFiles(composerDraftTarget, markerReplacements, { appendReference: true });
+        addComposerDraftFiles(composerDraftTarget, markerReplacements);
       }
       if (filesToAppend.length > 0) {
-        addComposerDraftFiles(composerDraftTarget, filesToAppend, {
-          allowDuplicates: true,
-          appendReference: true,
-        });
+        addComposerDraftFiles(composerDraftTarget, filesToAppend, { allowDuplicates: true });
       }
       if (markerReplacements.length > 0 || filesToAppend.length > 0) {
         const restoredFilePrompt = getComposerDraft(composerDraftTarget)?.prompt;

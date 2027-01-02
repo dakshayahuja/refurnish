@@ -1,6 +1,6 @@
 import { INLINE_CODE_POSITION_PATTERN } from "@t3tools/shared/markdownLinks";
 import { useGT } from "gt-react";
-import { PlayIcon, WrapTextIcon, CheckIcon, CopyIcon } from "lucide-react";
+import { PlayIcon, WrapTextIcon, CheckIcon, CopyIcon } from "~/classicIcons";
 import { toHtml } from "hast-util-to-html";
 import React, { use, useEffect, useState, type ReactNode } from "react";
 

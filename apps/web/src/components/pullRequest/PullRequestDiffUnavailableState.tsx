@@ -1,7 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { T, useMessages, Var } from "gt-react";
-import { ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
+import { ExternalLinkIcon, TriangleAlertIcon } from "~/classicIcons";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
@@ -45,7 +45,7 @@ export function PullRequestDiffUnavailableState({
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant="default" onClick={onRetry}>
+        <Button size="sm" variant="outline" onClick={onRetry}>
           <RefreshIcon />
           <T>Try again</T>
         </Button>

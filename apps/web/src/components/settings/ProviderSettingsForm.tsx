@@ -16,7 +16,7 @@ import {
   toCommandArgumentRows,
 } from "@t3tools/client-runtime/provider-settings-form";
 import { T, useGT, useMessages } from "gt-react";
-import { ExternalLinkIcon, XIcon } from "lucide-react";
+import { ExternalLinkIcon, XIcon } from "~/classicIcons";
 
 import { Button, InlineButton } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
@@ -242,7 +242,7 @@ function ProviderSettingsTextInput({
     <div
       className={`flex flex-col gap-1 ${
         field.short
-          ? "w-full min-w-0 @min-[32rem]/settings-row:w-56"
+          ? "w-full min-w-0 @min-[32rem]/settings-row:w-45"
           : WIDE_SETTINGS_CONTROL_CLASSNAME
       }`}
     >
@@ -348,7 +348,7 @@ function ProviderSettingsFieldRow({
         value={value}
         inputId={inputId}
         size="sm"
-        className="w-full max-w-full @min-[32rem]/settings-row:w-56"
+        className="w-full max-w-full @min-[32rem]/settings-row:w-45"
         onChange={change}
       />
     ) : field.control === "textarea" ? (

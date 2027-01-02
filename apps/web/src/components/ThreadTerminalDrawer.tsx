@@ -23,7 +23,7 @@ import {
   TerminalSquare,
   Trash2,
   X,
-} from "lucide-react";
+} from "~/classicIcons";
 import {
   AuthPreviewOperateScope,
   AuthFilesystemReadScope,

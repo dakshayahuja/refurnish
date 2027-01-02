@@ -1457,6 +1457,9 @@ importers:
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
         version: 1.7.0-beta.4(patch_hash=774d9be6be98c4a7e4e002ff7cc341e8bcfd9d1d7f04b6b4a75083c299700136)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@pierre/icons':
+        specifier: 2.0.0-beta.6
+        version: 2.0.0-beta.6(react@19.3.0)
       '@pierre/trees':
         specifier: 1.0.0
         version: 1.0.0(patch_hash=0c01b47b4b1c43f5e2b22b87bc709cf1c84794ff5739a159c87d7857f1644ce8)(@pierre/theme@2.0.0)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.6.0)
@@ -14876,7 +14879,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': '*'
+      '@types/node': 24.12.4
     peerDependenciesMeta:
       '@types/node':
         optional: true

@@ -437,6 +437,12 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "thread-details-start-open",
+    title: msg("Open thread details by default"),
+    to: "/settings/appearance",
+    searchTerms: [msg("hide hidden closed collapsed panel card start")],
+  },
+  {
     id: "sidebar-row-layout",
     title: msg("Sidebar thread rows"),
     to: "/settings/appearance",
@@ -819,6 +825,14 @@ const SETTINGS_ROWS = [
     searchTerms: [
       msg("Cleanup"),
       msg("speech transcription polish clean provider prompt post-processing"),
+    ],
+  },
+  {
+    id: "voice-live-preview",
+    title: msg("Show words while dictating"),
+    to: "/settings/voice",
+    searchTerms: [
+      msg("Show words in the composer as you speak with a streaming model live transcript preview"),
     ],
   },
   {

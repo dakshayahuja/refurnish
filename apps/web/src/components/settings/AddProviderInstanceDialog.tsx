@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { acpRegistryAgentConfig } from "@t3tools/client-runtime/acp-agents";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -30,7 +29,7 @@ import {
 import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { AlertTriangleIcon, CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { AlertTriangleIcon, ChevronRightIcon, ExternalLinkIcon } from "~/classicIcons";
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -49,7 +48,7 @@ import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { RadioGroup } from "../ui/radio-group";
+import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
@@ -146,19 +145,13 @@ function ProviderOptionGrid({
       className="grid grid-cols-1 sm:grid-cols-2"
     >
       {options.map((option) => (
-        <RadioPrimitive.Root
-          key={option.driverKind}
-          value={option.driverKind}
-          className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-lg bg-card px-3 py-2 text-left text-muted-foreground outline-none ring-1 ring-black/5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-primary/8 data-checked:text-foreground data-checked:ring-2 data-checked:ring-inset data-checked:ring-primary data-checked:hover:bg-primary/8 dark:bg-white/3 dark:ring-white/5 dark:hover:bg-white/5 dark:data-checked:bg-primary/15 dark:data-checked:ring-primary dark:data-checked:hover:bg-primary/15"
-        >
+        <RadioCard key={option.driverKind} value={option.driverKind} className="min-h-11">
           <ProviderInstanceIcon
             driverKind={option.driverKind}
             displayName={option.label}
             iconClassName="size-4"
           />
-          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-            {option.label}
-          </span>
+          <span className="min-w-0 truncate font-medium">{option.label}</span>
           {option.badgeLabel ? (
             <Badge variant="warning" size="sm">
               {option.badgeLabel}
@@ -169,13 +162,7 @@ function ProviderOptionGrid({
               {gt({ context: "provider is already set up" })`Added`}
             </span>
           ) : null}
-          <RadioPrimitive.Indicator
-            className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
-            aria-hidden
-          >
-            <CheckIcon className="size-3.5 shrink-0" />
-          </RadioPrimitive.Indicator>
-        </RadioPrimitive.Root>
+        </RadioCard>
       ))}
     </RadioGroup>
   );
@@ -671,7 +658,7 @@ export function AddProviderInstanceDialog({
                             }
                             aria-invalid={shownNameProblem !== null}
                             size="sm"
-                            className="w-full @min-[32rem]/settings-row:w-56"
+                            className="w-full @min-[32rem]/settings-row:w-45"
                             placeholder={gt`e.g. Work`}
                             value={label}
                             onChange={(event) => updateDraft({ label: event.target.value })}
@@ -682,7 +669,7 @@ export function AddProviderInstanceDialog({
                         // The problem goes under the command, above its arguments.
                         <div
                           data-required
-                          className="flex flex-col [&>[data-slot=settings-row]:nth-child(2)]:order-2 [&>[data-slot=settings-row]:nth-child(2)]:border-t [&>[data-slot=settings-row]:nth-child(2)]:border-border/50"
+                          className="flex flex-col [&>[data-slot=settings-row]:nth-child(2)]:order-2 [&>[data-slot=settings-row]:nth-child(2)]:border-t [&>[data-slot=settings-row]:nth-child(2)]:border-(--calm-page-line)"
                         >
                           <ProviderSettingsForm
                             definition={choice.kind === "command" ? ACP_COMMAND_FORM : ACP_ID_FORM}
@@ -768,7 +755,7 @@ export function AddProviderInstanceDialog({
                                 }
                                 aria-invalid={shownIdProblem !== null}
                                 size="sm"
-                                className="w-full @min-[32rem]/settings-row:w-56"
+                                className="w-full @min-[32rem]/settings-row:w-45"
                                 spellCheck={false}
                                 value={instanceId}
                                 onChange={(event) =>

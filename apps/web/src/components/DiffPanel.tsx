@@ -26,7 +26,7 @@ import {
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import * as Schema from "effect/Schema";
 import { memo, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
@@ -1399,7 +1399,8 @@ export default function DiffPanel({
   // Two pickers leave no room for these in a phone-width panel, where a split view cannot fit anyway.
   const hasRepositoryPicker =
     repositorySections.length > 0 || (isGitSelection && gitRepositories.length > 0);
-  const narrowHeaderHidden = hasRepositoryPicker ? "@max-[30rem]/diff-header:hidden" : undefined;
+  const narrowHeaderHidden =
+    hasRepositoryPicker || canSelectBranchBase ? "@max-[30rem]/diff-header:hidden" : undefined;
   const headerRow = (
     <>
       <div
@@ -1415,7 +1416,7 @@ export default function DiffPanel({
           }}
         >
           <DropdownMenuTrigger
-            render={<Button size="xs" variant="secondary" />}
+            render={<Button size="sm" variant="secondary" />}
             className={cn(
               "max-w-full",
               headerCommitSha !== null && "min-w-0 shrink",
@@ -1622,7 +1623,7 @@ export default function DiffPanel({
         {isGitSelection && gitRepositories.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger
-              render={<Button size="xs" variant="ghost-muted" />}
+              render={<Button size="sm" variant="ghost-muted" />}
               className="min-w-14 max-w-48 shrink"
               aria-label={gt`Repository: ${{ name: gitRepository?.name ?? threadFolderName }}`}
             >
@@ -1661,7 +1662,7 @@ export default function DiffPanel({
         {repositorySections.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger
-              render={<Button size="xs" variant="ghost-muted" />}
+              render={<Button size="sm" variant="ghost-muted" />}
               className="min-w-14 max-w-48 shrink"
               aria-label={gt`Repository: ${{ name: selectedSection?.name ?? gt`All repositories` }}`}
             >
@@ -1717,7 +1718,7 @@ export default function DiffPanel({
                 render={
                   // Too narrow for both refs, keep the target readable and drop the head, which
                   // is the thread's own branch.
-                  <span className="flex min-w-[min(3rem,calc(100%-2.75rem))] items-center gap-2 overflow-hidden @max-[20rem]/diff-refs:hidden" />
+                  <span className="flex min-w-[min(3rem,calc(100%-2.75rem))] shrink-[999] items-center gap-2 overflow-hidden @max-[20rem]/diff-refs:hidden" />
                 }
               >
                 <span dir="ltr" className="min-w-0 max-w-48 truncate">
@@ -1755,8 +1756,9 @@ export default function DiffPanel({
               autoHighlight
             >
               <ComboboxTrigger
-                render={<Button variant="ghost-muted" size="xs" />}
-                className="min-w-9 max-w-48 @max-[20rem]/diff-refs:shrink"
+                render={<Button variant="ghost-muted" size="sm" />}
+                // The head gives up its room first, then a long base ends in an ellipsis.
+                className="min-w-9 max-w-48 shrink"
                 aria-label={gt`Change comparison target. Currently ${{ base: comparisonBaseRef }}`}
               >
                 <span dir="ltr" className="min-w-0 truncate">

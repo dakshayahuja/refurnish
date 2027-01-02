@@ -24,7 +24,7 @@ import {
   CircleCheckIcon,
   MessageCircleQuestionIcon,
   ShieldQuestionIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 
 import {
   getClientSettings,

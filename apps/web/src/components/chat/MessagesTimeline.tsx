@@ -97,7 +97,7 @@ import {
   Minimize2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
 import { ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -154,7 +154,7 @@ import {
 } from "./timelineRowContext";
 import { threadLinkOrigins } from "./MarkdownThreadLink";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import { ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
@@ -282,6 +282,9 @@ export interface MessagesTimelineHistoryControls {
 
 interface MessagesTimelineProps {
   pendingApprovals?: ReadonlyArray<PendingApproval>;
+  composerApprovalId?: string | undefined;
+  /** The pending request currently shown in the activity pill. */
+  composerRequestId?: string | undefined;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
   respondingRequestIds?: TimelineRowSharedState["respondingRequestIds"];
   canOperateThread?: boolean;
@@ -295,6 +298,8 @@ interface MessagesTimelineProps {
   getShortcutContext?: (target?: EventTarget | null) => ShortcutMatchContext;
   onAskAssistantTextInSideChat?: (citation: AssistantCitation) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
+  composerStatus?: boolean;
+  composerAgents?: boolean;
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
   syncing?: boolean;
@@ -470,6 +475,8 @@ export function MessagesTimeline({
 
 const ConversationTimeline = memo(function ConversationTimeline({
   pendingApprovals = EMPTY_PENDING_APPROVALS,
+  composerApprovalId,
+  composerRequestId,
   heldApprovalRequestIds,
   respondingRequestIds = EMPTY_RESPONDING_REQUEST_IDS,
   canOperateThread = false,
@@ -481,6 +488,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onAskAssistantTextInSideChat,
   onReplyToResponse,
   isWorking,
+  composerStatus = false,
+  composerAgents = false,
   syncing = false,
   stale = false,
   catchingUp = false,
@@ -717,7 +726,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const toolCallVisibility =
     findActive && preferredToolCallVisibility === "zen" ? "hideAll" : preferredToolCallVisibility;
   const revealedMessageId = citationRequest?.citation.messageId ?? null;
-  // Imported turns and post-steer work fold under synthetic keys, not the entries' run ids.
+  // Imported turns fold under synthetic keys, not the entries' run ids.
   const findFoldRunIds = findActive
     ? timelineTurnFoldRunIdsByEntryId(
         {
@@ -815,7 +824,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : paintedExpandedAttemptIds;
 
   const isVisiblePendingApproval = (approval: PendingApproval) =>
-    !heldApprovalRequestIds?.has(approval.requestId);
+    approval.requestId !== composerApprovalId && !heldApprovalRequestIds?.has(approval.requestId);
   const pendingApprovalRequestIds = new Set(
     pendingApprovals.filter(isVisiblePendingApproval).map((approval) => approval.requestId),
   );
@@ -829,12 +838,22 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null;
   const cutOffRun = runsProp.find((run) => run.id === cutOffRunId && run.completedAt !== null);
   const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
-    timelineEntries,
+    timelineEntries:
+      composerApprovalId || composerRequestId
+        ? timelineEntries.filter((entry) => {
+            if (entry.kind === "event") return entry.projectedItem.item.id !== composerRequestId;
+            const item = entry.kind === "work" ? entry.entry.projectedItem?.item : null;
+            return item?.type !== "approval_request" || item.requestId !== composerApprovalId;
+          })
+        : timelineEntries,
     pendingApprovalRequestIds,
     latestRun,
     cutOffRun,
     runningRunId,
     expandedRunIds,
+    retryableWorkspacePreparationRunIds,
+    composerStatus: composerStatus && !isPreparingWorktree && worktreeSetup?.phase !== "running",
+    composerAgents: composerAgents && !findActive && !revealedMessageId,
     subagentRequests,
     workflowAgents,
     expandedAttemptIds: visibleExpandedAttemptIds,
@@ -2268,12 +2287,12 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
   return (
     <div
       className={cn(
-        (isWorkLogRow || isWorkLogEvent) && !isCaptainMarker
+        ((isWorkLogRow || isWorkLogEvent) && !isCaptainMarker) || row.kind === "turn-fold"
           ? undefined
-          : row.kind === "turn-fold" || row.kind === "working"
+          : row.kind === "working"
             ? "pb-1.5"
             : row.kind === "message" && row.groupedWithNext
-              ? "pb-1"
+              ? "pb-0.5"
               : (row.kind === "message" &&
                     row.message.role === "assistant" &&
                     !row.showAssistantMeta) ||
@@ -2401,6 +2420,7 @@ function ContextCompactionTimelineRow({
       ) : (
         label
       )}
+      {row.duration && <span className="ms-2 text-muted-foreground">{row.duration}</span>}
       {row.failure ? (
         <span className="opacity-80">
           {" · "}
@@ -2416,7 +2436,12 @@ function ContextCompactionTimelineRow({
           aria-hidden
           className={cn(
             "block size-4 shrink-0 stroke-2",
-            row.failed ? "text-destructive" : highlighted ? "text-foreground" : "text-icon-muted",
+            row.failed
+              ? "text-destructive"
+              : highlighted
+                ? "text-foreground"
+                : // The same quiet weight a tool call's icon has.
+                  "text-icon-muted opacity-70 light:brightness-60",
           )}
         />
       }
@@ -2432,11 +2457,14 @@ function ContextCompactionTimelineRow({
     <div
       role="separator"
       aria-label={row.failure ? `${label}: ${row.failure}` : label}
-      className="py-1"
+      className="text-xs"
     >
       <div
         ref={row.active ? observeVisibleAnimation : undefined}
-        className="relative w-fit max-w-full overflow-hidden"
+        className={cn(
+          "relative w-fit max-w-full overflow-hidden",
+          row.compacted && !row.failed && "tabular-nums",
+        )}
       >
         {renderRow(false)}
         {row.active ? <ActivityShimmerOverlay>{renderRow(true)}</ActivityShimmerOverlay> : null}
@@ -2509,21 +2537,28 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   );
 
   return (
-    <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
-      <div className="relative flex items-center gap-1">
-        <WorkDisclosure
-          expanded={row.expanded}
-          loading={loading}
-          onToggle={toggle}
-          agents={ctx.stale ? undefined : row.agents}
-          label={error ? `${row.label} · ${error}` : row.label}
-        />
-        <TimelineRowTimestamp
-          createdAt={row.createdAt}
-          timestampFormat={ctx.timestampFormat}
-          className="ms-auto"
-        />
-      </div>
+    <div className="pb-1">
+      <WorkDisclosure
+        compact
+        expanded={row.expanded}
+        loading={loading}
+        onToggle={toggle}
+        agents={ctx.stale ? undefined : row.agents}
+        label={
+          <>
+            {!row.expanded && row.wakeSummary ? (
+              <>
+                <span className="sr-only">{row.label} </span>
+                <span className="truncate">{row.wakeSummary}</span>
+                {row.duration && <span className="ms-2 shrink-0 tabular-nums">{row.duration}</span>}
+              </>
+            ) : (
+              row.label
+            )}
+            {error && <span className="text-destructive">{error}</span>}
+          </>
+        }
+      />
       {loading ? <WorkHistorySkeleton /> : null}
     </div>
   );
@@ -2538,7 +2573,7 @@ function AttemptFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "at
   const Chevron = row.expanded ? ChevronDownIcon : ChevronRightIcon;
 
   return (
-    <div className="border-b border-border/60 pb-1 pe-0.5">
+    <div className="pb-1 pe-0.5">
       <button
         type="button"
         aria-expanded={row.expanded}
@@ -2548,7 +2583,7 @@ function AttemptFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "at
         aria-busy={loading}
         aria-label={error ? undefined : row.label}
         aria-describedby={error ? undefined : reasonId}
-        className="flex w-full cursor-pointer select-none flex-wrap items-center gap-x-2.5 rounded-md p-1 text-start text-sm leading-relaxed text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+        className="flex w-full cursor-pointer select-none flex-wrap items-center gap-x-2.5 rounded-md p-1 text-start text-xs leading-relaxed text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       >
         <span className="flex min-w-0 items-center gap-1 wrap-anywhere">
           {row.label}

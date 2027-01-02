@@ -30,7 +30,7 @@ import {
   pendingRouteOrder,
   signsInThroughConnect,
 } from "@t3tools/client-runtime/connection";
-import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
+import { GripVerticalIcon, PlusIcon, XIcon } from "~/classicIcons";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { sameRowOrder } from "@t3tools/client-runtime/grouped-row-drag";
 import {
@@ -139,7 +139,7 @@ ${{ address }}`,
   };
 
   return (
-    <div className="mt-2 border-t border-border/50 py-2">
+    <div className="mt-2 border-t border-(--calm-page-line) py-2">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}

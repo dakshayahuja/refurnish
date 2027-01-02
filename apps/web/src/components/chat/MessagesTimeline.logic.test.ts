@@ -582,7 +582,7 @@ describe("deriveMessagesTimelineRows", () => {
     }
   });
 
-  it("splits a settled turn's work at each steer and keeps the total time on top", () => {
+  it("groups steers above one fold and restores chronological work when opened", () => {
     const runId = RunId.make("steered-run");
     const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
     const message = (
@@ -590,7 +590,6 @@ describe("deriveMessagesTimelineRows", () => {
       second: number,
       role: "user" | "assistant",
       inputIntent?: "turn_start" | "steer",
-      text = id,
     ): TimelineEntry => ({
       kind: "message",
       id,
@@ -598,7 +597,7 @@ describe("deriveMessagesTimelineRows", () => {
       message: {
         id: MessageId.make(id),
         role,
-        text,
+        text: id,
         runId,
         ...(inputIntent ? { inputIntent } : {}),
         createdAt: time(second),
@@ -612,18 +611,13 @@ describe("deriveMessagesTimelineRows", () => {
       createdAt: time(second),
       entry: { id, createdAt: time(second), runId, label: "Ran command", tone: "tool" },
     });
-    const rows = (
-      expandedRunIds: ReadonlySet<RunId>,
-      beforeSteer: TimelineEntry = work("work-before-steer", 4),
-      agents: TimelineEntry[] = [],
-    ) =>
+    const rows = (expandedRunIds: ReadonlySet<RunId>) =>
       deriveMessagesTimelineRows({
         timelineEntries: [
           message("prompt", 0, "user", "turn_start"),
-          beforeSteer,
+          work("work-before-steer", 4),
           message("steer", 10, "user", "steer"),
           work("work-after-steer", 15),
-          ...agents,
           message("final", 30, "assistant"),
           {
             kind: "event",
@@ -645,57 +639,25 @@ describe("deriveMessagesTimelineRows", () => {
         supportsConversationRollback: false,
       });
 
-    const segmentKey = RunId.make(`${runId}:steer:steer`);
     const collapsed = rows(new Set());
     expect(collapsed.map((row) => row.id)).toEqual([
       "prompt",
-      `turn-fold:${runId}`,
       "steer",
-      `turn-fold:${segmentKey}`,
+      `turn-fold:${runId}`,
       "final",
-      "late-subagent",
     ]);
-    expect(collapsed[1]).toMatchObject({ label: "Worked for 30s" });
-    expect(collapsed[3]).toMatchObject({ label: "Continued for 20s", createdAt: time(10) });
-
-    expect(rows(new Set([segmentKey])).map((row) => row.id)).toEqual([
+    expect(collapsed[0]).toMatchObject({ groupedWithNext: true });
+    expect(collapsed[1]).toMatchObject({ groupedWithPrevious: true, continuesSteer: true });
+    expect(collapsed[2]).toMatchObject({ label: "Worked for 30s" });
+    expect(rows(new Set([runId])).map((row) => row.id)).toEqual([
       "prompt",
       `turn-fold:${runId}`,
+      "work-before-steer",
       "steer",
-      `turn-fold:${segmentKey}`,
       "work-after-steer",
       "final",
       "late-subagent",
     ]);
-
-    const reply = message(
-      "reply",
-      4,
-      "assistant",
-      undefined,
-      "The command writes a single line of JSON to standard output. Each line contains the command result, its exit status and any errors.",
-    );
-    const afterReply = rows(new Set(), reply);
-    expect(afterReply.map((row) => row.id)).toEqual([
-      "prompt",
-      "reply",
-      "steer",
-      `turn-fold:${segmentKey}`,
-      "final",
-      "late-subagent",
-    ]);
-
-    const agents = ["a", "b"].map((id): TimelineEntry => ({
-      kind: "event",
-      id,
-      createdAt: time(16),
-      projectedItem: {
-        item: { id, type: "subagent", status: "running", runId, subagentId: id },
-      } as OrchestrationV2ProjectedTurnItem,
-    }));
-    const bothFolded = rows(new Set(), undefined, agents);
-    expect(bothFolded[1]).toMatchObject({ id: `turn-fold:${runId}`, agents: undefined });
-    expect(bothFolded[3]).toMatchObject({ id: `turn-fold:${segmentKey}`, agents: { running: 2 } });
   });
 
   it("keeps the previous turn folded while a newly sent message awaits its turn", () => {
@@ -2185,7 +2147,7 @@ describe("v2 run and attempt history", () => {
             completedAt: null,
             updatedAt: {},
             type,
-            message: "Stopped",
+            message: "Stopped by user",
           },
         } as never,
       });

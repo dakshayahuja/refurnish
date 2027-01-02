@@ -5,7 +5,14 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { Spinner } from "~/components/ui/spinner";
-import { ArchiveIcon, ArchiveX, CheckCheckIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArchiveX,
+  CheckCheckIcon,
+  SearchIcon,
+  Trash2Icon,
+  XIcon,
+} from "~/classicIcons";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { threadSearchSubject } from "@t3tools/client-runtime/state/thread-search";
@@ -91,7 +98,7 @@ function ArchivedThreadChunk(props: {
           { root: node.closest("[data-settings-page-scroll]"), rootMargin: "1200px 0px" },
         );
       }}
-      className="*:not-first:border-t *:not-first:border-border/50"
+      className="*:not-first:border-t *:not-first:border-(--calm-page-line)"
       style={view.near ? undefined : { height: view.rowHeight * rowCount }}
     >
       {view.near ? props.renderRows() : null}

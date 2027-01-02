@@ -19,7 +19,7 @@ import type {
 } from "@t3tools/contracts/device";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
-import { ChevronDownIcon, MoreVertical, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, MoreVertical, PlusIcon } from "~/classicIcons";
 
 import { cn, randomUUID } from "../../lib/utils";
 import { deviceEnvironment } from "../../state/device";
@@ -879,7 +879,7 @@ function DeviceSourceRow(props: { row: SourceRow; openCardRef: OpenPlatformCard 
   const problems = issues.filter((environment) => environment.status.tone !== "pending");
   const pending = issues.find((environment) => environment.status.tone === "pending");
   return (
-    <div className="flex items-center gap-3 border-t border-border/60 px-3 py-3 first:border-t-0 sm:px-4">
+    <div className="flex items-center gap-3 border-t border-(--calm-page-line) px-3 py-3 first:border-t-0 sm:px-4">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <p className="truncate text-sm font-medium">{row.title}</p>

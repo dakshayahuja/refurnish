@@ -7,7 +7,7 @@ import {
   sourceControlProviderName,
 } from "@t3tools/client-runtime/source-control-clients";
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
-import { FolderGit2Icon, LinkIcon } from "lucide-react";
+import { FolderGit2Icon, LinkIcon } from "~/classicIcons";
 import { type ReactNode, useState } from "react";
 import { T, useGT } from "gt-react";
 

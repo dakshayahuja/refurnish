@@ -1,6 +1,6 @@
 import type { SnapShotSource } from "@t3tools/contracts/chatAttachment";
 import { useMessages, T, useGT } from "gt-react";
-import { CheckIcon, CopyIcon, ImageIcon, TextIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ImageIcon, TextIcon } from "~/classicIcons";
 import { Suspense, useRef, useState } from "react";
 
 import { useRenderedAppearance } from "../../hooks/useTheme";
@@ -45,7 +45,7 @@ export function SnapShotAccessibilityData({
   return (
     <pre
       className={cn(
-        "overflow-auto whitespace-pre-wrap break-words font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        "overflow-auto whitespace-pre-wrap break-words font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/45",
         className,
       )}
       tabIndex={0}
@@ -119,7 +119,10 @@ export function SnapShotCopyButton({
         }
       >
         {copied ? (
-          <CheckIcon className={expanded ? undefined : "size-3 text-primary"} aria-hidden="true" />
+          <CheckIcon
+            className={expanded ? undefined : "size-3 text-foreground"}
+            aria-hidden="true"
+          />
         ) : (
           <CopyIcon className={expanded ? undefined : "size-3"} aria-hidden="true" />
         )}

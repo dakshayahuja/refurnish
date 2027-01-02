@@ -6,7 +6,7 @@ import type {
 } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { useMessages } from "gt-react";
-import { AlertTriangleIcon } from "lucide-react";
+import { AlertTriangleIcon } from "~/classicIcons";
 import { type ReactNode, useState } from "react";
 
 import { ensureLocalApi } from "../../localApi";

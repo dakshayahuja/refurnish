@@ -1,6 +1,7 @@
 import { formatPercent } from "@t3tools/shared/usageFormat";
 import { useLocale, useMessages, type Msg } from "gt-react";
 import type { ReactNode } from "react";
+
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface ShareSegment {
@@ -9,6 +10,7 @@ export interface ShareSegment {
   readonly color: string;
 }
 
+/** A thin bar split by share, with its figures as a legend under it. */
 export function UsageShareBar({
   label,
   segments,
@@ -27,24 +29,20 @@ export function UsageShareBar({
   if (total <= 0) return null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-2.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-medium text-foreground">{label}</h3>
+    <div data-usage-share="">
+      <div data-usage-share-head="">
+        <span>{label}</span>
         {aside}
       </div>
       {/* The legend below carries every figure; the bar's tooltips are pointer-only. */}
-      <div aria-hidden className="flex h-2 gap-0.5">
+      <div aria-hidden data-usage-share-bar="">
         {visible.map((segment) => (
           <SharedTooltipTrigger
             key={m(segment.label)}
             render={
-              <div
-                className="h-full min-w-1 rounded-xs first:rounded-l-full last:rounded-r-full"
+              <span
                 // Grow by percent share: flex-grow values summing under 1 leave part of the track empty.
-                style={{
-                  flex: `${(segment.value / total) * 100} 1 0`,
-                  backgroundColor: segment.color,
-                }}
+                style={{ flex: `${(segment.value / total) * 100} 1 0`, background: segment.color }}
               />
             }
             label={
@@ -56,16 +54,11 @@ export function UsageShareBar({
           />
         ))}
       </div>
-      <ul aria-label={label} className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      <ul aria-label={label} data-usage-share-legend="">
         {visible.map((segment) => (
-          <li key={m(segment.label)} className="flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className="size-2 rounded-xs"
-              style={{ backgroundColor: segment.color }}
-            />
-            <span className="text-muted-foreground">{m(segment.label)}</span>{" "}
-            <span className="text-foreground tabular-nums">{format(segment.value)}</span>
+          <li key={m(segment.label)}>
+            <span aria-hidden data-usage-share-swatch="" style={{ background: segment.color }} />
+            <span data-usage-muted="">{m(segment.label)}</span> <span>{format(segment.value)}</span>
             <span className="sr-only">
               , {formatPercent(segment.value / total, undefined, locale)}
             </span>

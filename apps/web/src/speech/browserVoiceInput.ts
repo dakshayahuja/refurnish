@@ -51,6 +51,7 @@ export function createBrowserVoiceInputPlatform(input: {
   readonly getMicrophoneId: () => string | Promise<string>;
   readonly onLevel: (level: number) => void;
   readonly onText: (text: SpeechStreamText) => void;
+  readonly onLocale?: (locale: string) => void;
   readonly onError: (failure: VoiceInputFailure) => void;
 }) {
   return createBrowserPcmCapture(input, async (options, canStream, recording) => {
@@ -166,8 +167,10 @@ export function createBrowserVoiceInputPlatform(input: {
     } catch {
       return batch;
     }
+    const locale = nativeStreaming ? language : batchLocale;
+    input.onLocale?.(locale);
     return {
-      locale: nativeStreaming ? language : batchLocale,
+      locale,
       transcribe: transcribeRecording,
       streaming: openSpeechStream({
         url,

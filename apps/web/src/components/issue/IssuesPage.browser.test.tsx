@@ -307,6 +307,52 @@ describe("IssuesPage selection", () => {
     expect(writeText).toHaveBeenCalledWith("https://github.com/owner/repo/issues/7");
   });
 
+  it("says when an issue is assigned to you, and its state when it is more than open", async () => {
+    using setupState = setup();
+    const page = issuePage("7", "Selected issue", "next");
+    const base = page.entries[0]!;
+    setupState.registry.set(answers, [
+      [
+        environmentId,
+        {
+          ...page,
+          viewers: { "github.com": "maria" },
+          entries: [
+            {
+              ...base,
+              key: "8",
+              displayKey: "#8",
+              url: "https://github.com/owner/repo/issues/8",
+              title: "Composer drops the draft when the thread changes",
+              assignees: [{ login: "Maria", name: null, avatarUrl: null }],
+            },
+            { ...base, title: "Settings search misses nested rows" },
+            {
+              ...base,
+              key: "9",
+              displayKey: "#9",
+              url: "https://github.com/owner/repo/issues/9",
+              title: "Usage meters flicker on resume",
+              state: { category: "closed", name: "Closed", closeReason: "completed" },
+            },
+          ],
+        },
+      ],
+    ]);
+    state.search = { who: "mentioned", status: "all" };
+    await using screen = await render(
+      <RegistryContext value={setupState.registry}>
+        <IssuesPage />
+      </RegistryContext>,
+    );
+    await expect.element(screen.getByText("Assigned to you")).toBeVisible();
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-issue-row]")];
+    expect(rows.map((row) => row.dataset.issueRow)).toEqual(["needs", "quiet", "quiet"]);
+    // Every row carries its state mark; only a state beyond plainly open is also a word.
+    expect(rows[1]!.textContent).not.toContain("Open");
+    expect(rows[2]!.textContent).toContain("Closed");
+  });
+
   it("mounts hovered issue detail without re-rendering IssuesPage when it loads", async () => {
     using setupState = setup();
     state.search = { who: "all", status: "open" };

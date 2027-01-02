@@ -8,7 +8,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { useMessages } from "gt-react";
-import { AlertTriangleIcon } from "lucide-react";
+import { AlertTriangleIcon } from "~/classicIcons";
 import { useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";

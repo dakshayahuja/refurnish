@@ -5,7 +5,7 @@ import type {
   BROWSER_IMPORT_FAILURE_COPY,
   BrowserImportSource,
 } from "@t3tools/contracts/browserImport";
-import { ArrowDownIcon, ArrowRightIcon, CheckIcon, HardDriveIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowRightIcon, CheckIcon, HardDriveIcon } from "~/classicIcons";
 import { useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
@@ -476,7 +476,7 @@ function SelectableTile({
         "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
         selected
           ? "border-primary bg-primary/8"
-          : "border-border/60 hover:border-border hover:bg-muted/40",
+          : "border-(--calm-page-line) hover:border-border hover:bg-muted/40",
       )}
     >
       <span className="min-w-0">

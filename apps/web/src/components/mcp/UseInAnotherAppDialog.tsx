@@ -16,7 +16,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentConnectReachability } from "@t3tools/contracts/environmentHttp";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon } from "~/classicIcons";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { type M, msg, T, useGT, useMessages, Var } from "gt-react";
@@ -155,7 +155,6 @@ function Wizard({
                 <AccessOption
                   key={level}
                   access={level}
-                  selected={level === access}
                   disabledReason={levels.get(level)}
                   description={
                     level === "full-access"

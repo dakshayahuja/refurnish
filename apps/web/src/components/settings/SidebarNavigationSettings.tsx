@@ -3,7 +3,7 @@ import {
   OPTIONAL_NAVIGATION_ENTRIES,
 } from "@t3tools/client-runtime/navigation-entries";
 import { T, useGT, useLocale, useMessages } from "gt-react";
-import { ChartNoAxesColumnIcon, ChevronDownIcon } from "lucide-react";
+import { ChartNoAxesColumnIcon, ChevronDownIcon } from "~/classicIcons";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -56,7 +56,7 @@ export function SidebarNavigationSettings() {
               <Button
                 variant="outline"
                 size="sm"
-                className="w-full justify-between sm:w-auto sm:max-w-80"
+                className="w-full justify-between sm:w-auto sm:min-w-45 sm:max-w-80"
                 aria-label={gt`Navigation entries: ${{ views: summary }}`}
               />
             }

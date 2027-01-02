@@ -56,7 +56,7 @@ import {
   StarIcon,
   TriangleAlertIcon,
   type LucideIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { pullRequestMediaResource } from "@t3tools/client-runtime/pull-request-markdown";
 import {
   isAtomCommandInterrupted,

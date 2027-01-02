@@ -1,6 +1,6 @@
 import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
-import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
+import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "~/classicIcons";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -41,6 +41,8 @@ export interface PreviewMoreMenuActions {
   readonly openDevTools?: () => void;
   readonly toggleNativePictureInPicture?: () => void;
   readonly find?: () => void;
+  /** Lets an agent use a tab you opened. */
+  readonly releaseControl?: () => void;
 }
 
 interface Props {
@@ -120,6 +122,11 @@ export function PreviewMoreMenu({
           </MenuItem>
         ) : null}
         {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
+        {actions.releaseControl ? (
+          <MenuItem onClick={actions.releaseControl} disabled={disabled}>
+            <T>Release control</T>
+          </MenuItem>
+        ) : null}
         <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
           {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
         </MenuItem>

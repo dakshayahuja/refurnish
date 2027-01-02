@@ -17,7 +17,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   applyThemeColorPreview,
@@ -1063,7 +1063,7 @@ export function ThemeEditorPanel({
       }}
     >
       <div
-        className="flex cursor-grab touch-none select-none items-center gap-1 border-b border-border/70 px-3 py-2 active:cursor-grabbing"
+        className="flex cursor-grab touch-none select-none items-center gap-1 border-b border-(--calm-page-line) px-3 py-2 active:cursor-grabbing"
         onLostPointerCapture={endDrag}
         onPointerCancel={endDrag}
         onPointerDown={handleDragPointerDown}
@@ -1176,7 +1176,7 @@ export function ThemeEditorPanel({
               ) : null}
             </div>
           </div>
-          <div className="flex items-center justify-end gap-2 border-t border-border/70 px-3 py-2">
+          <div className="flex items-center justify-end gap-2 border-t border-(--calm-page-line) px-3 py-2">
             <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
               <T>Cancel</T>
             </Button>

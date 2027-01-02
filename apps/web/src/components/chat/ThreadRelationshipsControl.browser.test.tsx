@@ -92,6 +92,7 @@ vi.mock(import("../../state/environments"), () => ({
     id !== null && id === state.connectedEnvironment ? "Linked machine" : null) as never,
   useEnvironmentConnected: ((id: EnvironmentId | null) =>
     id !== null && id === state.connectedEnvironment) as never,
+  useEnvironmentMachine: () => "server" as const,
   useEnvironmentProvidersIgnoringCheckedAt: () => state.providers,
 }));
 vi.mock(import("../../state/peerLinks"), () => ({
@@ -153,14 +154,18 @@ it.each([["merge", "Could not merge back"]])(
   "clears the previous %s error after a successful retry",
   async (action, title) => {
     setup();
+    await page.viewport(1280, 800);
+    // Placed like the thread details card, which toasts open beside.
     await using screen = await render(
       <ToastProvider timeout={0}>
-        <ThreadRelationshipsPanel
-          environmentId={environmentId}
-          threadId={threadId}
-          showLineage
-          showSideChats
-        />
+        <div data-thread-details-panel="inline" className="absolute top-14 right-3 w-70">
+          <ThreadRelationshipsPanel
+            environmentId={environmentId}
+            threadId={threadId}
+            showLineage
+            showSideChats
+          />
+        </div>
       </ToastProvider>,
       { router: "/environment/fork" },
     );

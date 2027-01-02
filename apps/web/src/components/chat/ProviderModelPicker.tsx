@@ -3,7 +3,8 @@ import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
 import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { RegistryContext } from "@effect/atom-react";
-import { T, useGT, plural, part } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import {
   createContext,
   memo,
@@ -24,6 +25,8 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
+import { limitResetsAt, limitTone } from "./ThreadDetailsUsage.logic";
+import { useLimitReader } from "./useLimitReader";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ModelEsque, getDisplayModelName, getTriggerDisplayModelName } from "./providerIconUtils";
 import {
@@ -95,6 +98,47 @@ function lockBackgroundScroll(popup: HTMLElement | null) {
     body.style.overflow = previousBodyOverflow;
     body.style.paddingRight = previousBodyPaddingRight;
   };
+}
+
+/** The selected model's tightest limit under the list, as the thread details panel reads it. */
+function ModelPickerLimitLine(props: {
+  environmentId: EnvironmentId | null;
+  instanceId: ProviderInstanceId;
+  model: string;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const limits = useLimitReader(props.environmentId);
+  const reading = limits.read(props.instanceId, props.model);
+  if (reading === null) return null;
+  const tone = limitTone(reading.left, false);
+  const resetsAt = limitResetsAt(reading);
+  const resetAt = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  const duration = resetAt > limits.now ? formatDuration(resetAt - limits.now, m) : null;
+  return (
+    // No intrinsic width, so a long line never widens the picker.
+    <p
+      data-model-picker-limit
+      className="w-0 min-w-full truncate border-t px-3 py-2 text-xs text-muted-foreground"
+    >
+      {reading.window.label}{" "}
+      <span
+        className={cn(
+          "tabular-nums",
+          tone === "error"
+            ? "text-error-foreground"
+            : tone === "warning"
+              ? "text-warning-foreground"
+              : undefined,
+        )}
+      >
+        {limits.showUsed
+          ? gt`${{ used: reading.displayed }}% used`
+          : gt`${{ left: reading.displayed }}% left`}
+      </span>
+      {duration ? ` · ${gt`resets in ${{ duration }}`}` : null}
+    </p>
+  );
 }
 
 /** What a docked effort column needs from its picker: the model it serves. */
@@ -171,6 +215,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   // Touch opens on the popup itself so the on-screen keyboard stays down until the search is tapped.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
   const size = props.size ?? "sm";
+  const triggerIconSize = props.isComposerOwned ? "size-[12px]" : "size-4";
   const docked = props.effortColumn !== undefined;
   const [preparation, setPreparation] = useState<
     | "idle"
@@ -442,6 +487,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           : (props.getModelDisabledReason?.(instanceId, model) ?? null)
       }
       onInstanceModelChange={handleInstanceModelChange}
+      showLimits={props.isComposerOwned === true}
       {...(docked
         ? {
             docked,
@@ -467,7 +513,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       }}
       onOpenChangeComplete={(open) => {
         const target = takeOpenTarget(triggerRef.current);
-        if (open && docked && target) openTarget(target);
+        if (open && target) openTarget(target);
       }}
     >
       <PopoverTrigger
@@ -509,7 +555,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             event.preventBaseUIHandler();
             return;
           }
-          if (!isMenuOpen || !docked) return;
+          if (!isMenuOpen) return;
           const target = takeOpenTarget(triggerRef.current);
           if (!target) return;
           // A shortcut aimed at the open picker moves within it instead of closing it.
@@ -561,13 +607,21 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                       accentColor={selection.entry.accentColor}
                       acpRegistryAgentId={selection.entry.acpRegistryAgentId}
                       acpRegistryIconUrl={selection.entry.acpRegistryIconUrl}
-                      className="size-4 rounded-full bg-(--chat-composer-glass-surface,var(--background)) ring-2 ring-(--chat-composer-glass-surface,var(--background))"
-                      iconClassName="size-4"
+                      className={cn(
+                        triggerIconSize,
+                        "rounded-full bg-(--chat-composer-glass-surface,var(--background)) ring-2 ring-(--chat-composer-glass-surface,var(--background))",
+                      )}
+                      iconClassName={triggerIconSize}
                     />
                   ) : null,
                 )}
               {selectedEntries.length > 3 ? (
-                <span className="relative z-30 flex size-4 items-center justify-center rounded-full bg-(--chat-composer-glass-surface,var(--background)) text-3xs ring-2 ring-(--chat-composer-glass-surface,var(--background))">
+                <span
+                  className={cn(
+                    triggerIconSize,
+                    "relative z-30 flex items-center justify-center rounded-full bg-(--chat-composer-glass-surface,var(--background)) text-3xs ring-2 ring-(--chat-composer-glass-surface,var(--background))",
+                  )}
+                >
                   +{selectedEntries.length - 3}
                 </span>
               ) : null}
@@ -583,10 +637,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 acpRegistryIconUrl={activeEntry.acpRegistryIconUrl}
                 showBadge={showInstanceBadge}
                 badgeText={instanceBadgeText}
-                className="h-4"
+                className={props.isComposerOwned ? "h-[12px]" : "h-4"}
                 size="compact"
                 // The control's -mx-0.5 on SVGs would let the tab cover more of the logo.
-                iconClassName={cn("size-4 mx-0!", props.activeProviderIconClassName)}
+                iconClassName={cn(
+                  triggerIconSize,
+                  "mx-0!",
+                  // The composer's logo is smaller than the one the tab was sized for.
+                  props.isComposerOwned && showInstanceBadge && "me-[3px]!",
+                  props.activeProviderIconClassName,
+                )}
                 indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
               />
             </span>
@@ -624,7 +684,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         align={props.popupAlign ?? "start"}
         // Docked, the popup opens above the composer and slides over it when that space is short,
         // so a short window gets its full height (Floating UI sizes to the viewport) instead of a sliver.
-        {...(docked
+        {...(docked || props.isComposerOwned
           ? { side: "top" as const, collisionAvoidance: { side: "shift", align: "shift" } as const }
           : {})}
         className={cn(
@@ -672,8 +732,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         ) : (
           picker
         )}
+        {!docked ? props.footer : null}
         {props.selectedModels === undefined && !docked ? (
           <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} />
+        ) : null}
+        {props.isComposerOwned && props.selectedModels === undefined ? (
+          <ModelPickerLimitLine
+            environmentId={props.environmentId}
+            instanceId={activeInstanceId}
+            model={selectedModel?.slug ?? props.model}
+          />
         ) : null}
       </PopoverPopup>
     </Popover>

@@ -34,7 +34,7 @@ import {
   MessagesSquareIcon,
   PencilIcon,
   XIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import * as DateTime from "effect/DateTime";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -283,8 +283,8 @@ export function QueuedRunsControl({
       aria-label={gt`${plural(
         { count: items.length },
         {
-          one: part`${{ count: items.length }} queued message`,
-          other: part`${{ count: items.length }} queued messages`,
+          one: part`${{ count: items.length }} message up next`,
+          other: part`${{ count: items.length }} messages up next`,
         },
       )}`}
       data-thread-queue="true"
@@ -295,11 +295,18 @@ export function QueuedRunsControl({
         {gt`${plural(
           { count: items.length },
           {
-            one: part`${{ count: items.length }} queued`,
-            other: part`${{ count: items.length }} queued`,
+            one: part`${{ count: items.length }} up next`,
+            other: part`${{ count: items.length }} up next`,
           },
         )}`}
       </span>
+      <p
+        aria-hidden
+        className="me-1 flex items-center justify-end gap-1 self-end text-xs leading-none text-muted-foreground"
+      >
+        <Clock3Icon className="size-3" />
+        <T>Up next</T>
+      </p>
       <ol className="flex flex-col items-end gap-3" id={queueListId}>
         {visibleItems.map((item, position) => {
           const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
@@ -317,7 +324,7 @@ export function QueuedRunsControl({
           return (
             <li
               key={item.key}
-              aria-label={gt`Queued message ${{ position: position + 1 }} of ${{ total: items.length }}, not sent`}
+              aria-label={gt`Up next, message ${{ position: position + 1 }} of ${{ total: items.length }}, not sent`}
               aria-posinset={position + 1}
               aria-setsize={items.length}
               aria-current={isEditing ? "true" : undefined}
@@ -490,7 +497,7 @@ export function QueuedRunsControl({
                       }
                       label={
                         <>
-                          <T>Remove from queue</T>
+                          <T>Remove</T>
                         </>
                       }
                     >

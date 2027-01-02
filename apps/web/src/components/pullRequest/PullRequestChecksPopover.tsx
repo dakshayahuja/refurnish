@@ -165,7 +165,8 @@ export function PullRequestChecksPopover({
   reference?: PullRequestRef;
   threadRef?: ScopedThreadRef | null;
   align?: "start" | "end";
-  variant?: "icon" | "count";
+  /** `summary` says the checks in words, as the thread details card does. */
+  variant?: "icon" | "count" | "summary";
   /** Words beside the icon, for a list row that states its status instead of only showing it. */
   label?: React.ReactNode;
   className?: string;
@@ -180,7 +181,9 @@ export function PullRequestChecksPopover({
   const countLabel =
     variant === "count" && checks !== undefined
       ? pullRequestChecksCountLabel(checks, resolve)
-      : null;
+      : variant === "summary"
+        ? summary
+        : null;
   return (
     <Popover
       onOpenChange={(open, details) => {
@@ -220,7 +223,7 @@ export function PullRequestChecksPopover({
         }
         onClick={(event) => event.stopPropagation()}
       >
-        {variant === "count" &&
+        {variant !== "icon" &&
         checksState === "pending" &&
         !stale &&
         checks !== undefined &&
@@ -229,10 +232,7 @@ export function PullRequestChecksPopover({
         ) : (
           <presentation.Icon
             aria-hidden
-            className={cn(
-              label === undefined || variant !== "icon" ? "size-3.5" : "size-3 shrink-0",
-              presentation.toneClassName,
-            )}
+            className={cn("size-3.5 shrink-0", presentation.toneClassName)}
           />
         )}
         {label !== undefined && variant === "icon" ? (

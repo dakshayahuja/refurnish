@@ -1595,6 +1595,7 @@ export function useComposerSend(input: ComposerSendInput) {
       );
     }
     const optimisticMessage: ChatMessage = {
+      sending: true,
       id: messageIdForSend,
       role: "user",
       text: outgoingMessageText,

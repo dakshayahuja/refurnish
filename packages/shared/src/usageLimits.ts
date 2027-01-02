@@ -27,6 +27,21 @@ import { isMachineLocalUrlHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
 
+/** `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets. */
+export function antigravityWindowCoversModel(
+  provider: ServerProvider,
+  windowId: string,
+  model: string,
+): boolean {
+  // A saved default is an alias of the model the instance advertises as its default.
+  const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
+  const family = slug.match(/^(gemini|claude|gpt)-/)?.[1];
+  const pool = windowId.match(/^(gemini|3p)-/)?.[1];
+  return (
+    pool === undefined || family === undefined || (pool === "gemini") === (family === "gemini")
+  );
+}
+
 // Seat-based Codex plans spend credits only after their plan windows. An empty
 // credit balance is a hard limit only on plans without those windows.
 export function planUsageWindows(
@@ -130,20 +145,8 @@ export function exhaustedUsageWindow(
           : undefined;
       return total ?? (/^(auto|default|grok|composer)/.test(model) ? auto && api : api);
     }
-    case "antigravity": {
-      // `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets.
-      // A saved default is an alias of the model the instance advertises as its default.
-      const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
-      const family = slug.match(/^(gemini|claude|gpt)-/)?.[1];
-      return exhausted.find((window) => {
-        const pool = window.id.match(/^(gemini|3p)-/)?.[1];
-        return (
-          pool === undefined ||
-          family === undefined ||
-          (pool === "gemini") === (family === "gemini")
-        );
-      });
-    }
+    case "antigravity":
+      return exhausted.find((window) => antigravityWindowCoversModel(provider, window.id, model));
     case "opencode":
       return exhausted.find(
         (window) => !window.id.startsWith("go_") || model.startsWith("opencode-go/"),

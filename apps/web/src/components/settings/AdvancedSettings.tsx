@@ -1,5 +1,5 @@
 import { T } from "gt-react";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "~/classicIcons";
 import { createContext, type ReactNode, use, useState } from "react";
 
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -44,7 +44,7 @@ export function AdvancedSettings({
         <T>Advanced</T>
       </CollapsibleTrigger>
       <CollapsiblePanel keepMounted={keepsState && opened}>
-        <div className="border-t border-border/50 *:not-first:border-t *:not-first:border-border/50 [&_[data-slot=settings-row]]:rounded-none">
+        <div className="border-t border-(--calm-page-line) *:not-first:border-t *:not-first:border-(--calm-page-line) [&_[data-slot=settings-row]]:rounded-none">
           <AdvancedSettingsOpenContext value={open}>{children}</AdvancedSettingsOpenContext>
         </div>
       </CollapsiblePanel>

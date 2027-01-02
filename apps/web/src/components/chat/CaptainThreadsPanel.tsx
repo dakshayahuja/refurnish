@@ -40,7 +40,7 @@ import {
   EyeOffIcon,
   SearchIcon,
   SquareIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { useCaptainActivityStore } from "~/captainActivityStore";

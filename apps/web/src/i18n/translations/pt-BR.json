@@ -11101,7 +11101,6 @@
   "dc6f407ba5e69d41": "Modelo na memória",
   "eeb001ea5e6cefc8": "Não foi possível liberar o modelo",
   "ab732b0fa2fbcd09": "Transcrição em streaming",
-  "79223fd2dc2e037f": "Transcreve durante a gravação. Nos dois modos, o rascunho só é atualizado depois que você para. Desative para transcrever depois de parar, o que pode ajudar quando a transcrição fica para trás.",
   "8fa4062d32019264": "Este modelo não suporta streaming nativo.",
   "4bf3d831ca39ec14": "Hardware",
   "35ed9ff75aeec07f": "Automático usa a GPU do ambiente quando houver uma.",
@@ -13342,5 +13341,14 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Movida,", "other": [["count"], " movidas,"] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Removida,", "other": [["count"], " removidas,"] }]],
   "40bd74cc95beb06e": "Não foi possível remover a thread do capitão",
-  "5aabe752b834d77e": "Não foi possível mover a thread para o capitão"
+  "5aabe752b834d77e": "Não foi possível mover a thread para o capitão",
+  "eb2f809e0c2899f4": ["Raciocínio: ", ["detail"]],
+  "1a546c1fdcc2abe1": "Transcreve durante a gravação para resultados mais rápidos e palavras ao vivo no campo de texto. Desative para transcrever após parar caso a transcrição fique atrasada.",
+  "0cae4ab011c53fe4": "Mostra palavras no campo de texto enquanto você fala. Desativado enquanto Reduzir movimento estiver ativo.",
+  "0cc53695bcff124c": "Mostra palavras no campo de texto enquanto você fala com um modelo de streaming.",
+  "3144dd9484d7bb4c": "Mostrar palavras ao ditar",
+  "14f4960f2f8c29d8": "Mostrar palavras no campo de texto enquanto fala modelo streaming transcrição ao vivo prévia",
+  "cf13d3cec58613fb": "Nenhum projeto",
+  "264293d91243f251": ["Abrir no ", { "i": 1, "v": "v" }],
+  "d951cb8c12ccd52e": "Abrir no…"
 }

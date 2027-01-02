@@ -3,7 +3,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, fakeTimers, render } from "../../../test/render";
-import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
+import { useProviderUpdateNotice } from "./SidebarProviderUpdatePill";
 
 const state = vi.hoisted(() => ({ providers: [] as ServerProvider[] }));
 vi.mock("@effect/atom-react", async (importOriginal) => ({
@@ -14,6 +14,9 @@ vi.mock("../../state/server", () => ({
   primaryServerProvidersAtom: {},
   primaryServerProvidersIgnoringCheckedAtAtom: {},
 }));
+
+const ProviderUpdateNotice = ({ covered = false }: { covered?: boolean }) =>
+  useProviderUpdateNotice(covered)?.row ?? null;
 
 const checkedAt = "2026-10-19T03:00:00.000Z";
 
@@ -46,23 +49,30 @@ function setup(providers: ServerProvider[]) {
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-// Fake timers move past the exit before any real transitionend can fire, like a skipped or
-// cancelled transition in the app.
-describe("SidebarProviderUpdatePill exit", () => {
+describe("useProviderUpdateNotice", () => {
   it("replaces a finished update's spinner with success, then dismisses it", async () => {
     setup([provider("running")]);
-    await using screen = await render(<SidebarProviderUpdatePill />);
+    await using screen = await render(<ProviderUpdateNotice />);
     using _timers = fakeTimers();
     expect(screen.container.querySelector('[role="status"]')).not.toBeNull();
 
     setup([provider("succeeded")]);
-    await screen.rerender(<SidebarProviderUpdatePill />);
-    await advance(180);
+    await screen.rerender(<ProviderUpdateNotice />);
     expect(screen.container.textContent).toContain("Claude updated: v2.1.303");
     expect(screen.container.querySelector('[role="status"]')).toBeNull();
 
     await advance(3_000);
-    await advance(180);
+    expect(screen.container.textContent).toBe("");
+  });
+
+  it("leaves an update inside an update everything run to the run, also after it ends", async () => {
+    setup([provider("running")]);
+    await using screen = await render(<ProviderUpdateNotice covered />);
+    expect(screen.container.textContent).toBe("");
+
+    setup([provider("failed")]);
+    await screen.rerender(<ProviderUpdateNotice covered />);
+    await screen.rerender(<ProviderUpdateNotice />);
     expect(screen.container.textContent).toBe("");
   });
 });

@@ -27,7 +27,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { UserInputAttachments } from "@t3tools/contracts/providerPolicy";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, XIcon } from "~/classicIcons";
 import { use, useState, type FormEvent, type ReactNode } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";

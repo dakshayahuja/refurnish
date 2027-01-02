@@ -3,6 +3,35 @@
 @import "tailwindcss";
 /* The terminal surface builds its DOM with utility classes from the shared package. */
 @source "../../../packages/terminal-ghostty/src";
+@import "./classicLayout.css";
+
+/* In the Classic tray, let the model and effort take their intrinsic width.
+   Anchor the remaining workspace strip to that width, including long model names. */
+@supports (width: anchor-size(--composer-models inline)) {
+  [data-slot="composer-shell"] {
+    anchor-scope: --composer-models;
+  }
+  @container composer-surface (min-width: 1px) and style(--tray-space) {
+    [data-slot="composer-shell"]:has(
+      [data-slot="composer-context-strip"] [data-composer-shortcut="composer.mode"]
+    ) {
+      [data-chat-composer-controls="footer"] {
+        anchor-name: --composer-models;
+        width: max-content !important;
+        max-width: min(58cqi, 100cqi - var(--tray-access-width, 97px) - clamp(60px, 23cqi, 140px));
+      }
+      [data-slot="composer-host"] + :has([data-slot="composer-context-strip"]) {
+        width: calc(
+          100% - anchor-size(--composer-models inline, var(--model-space)) - 10px -
+            var(--tray-access-width, 97px)
+        ) !important;
+      }
+      [data-slot="composer-context-strip"] [data-composer-shortcut="composer.mode"] {
+        inset-inline-end: calc(100% - 100cqi + 6px) !important;
+      }
+    }
+  }
+}
 
 /* Resizing changes this value every frame. Only width consumers opt into inheriting it. */
 @property --resizable-width {
@@ -228,6 +257,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      3xs is 10px. Provider icon overlays use 4xs (8px) and 5xs (7px) to fit
      their smaller badges. Registered with tailwind-merge in
      lib/utils.ts so cn() treats them as font sizes, not colours. */
+  --text-inbox-title: 0.8125rem;
+  --text-inbox-detail: 0.71875rem;
+  --text-inbox-detail--line-height: 1rem;
+  --text-inbox-title--line-height: 1.125rem;
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: calc(1 / 0.6875);
   --text-3xs: 0.625rem;
@@ -273,6 +306,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      compositor updates discrete frames instead of every vsync. */
   --animate-status-pulse: status-pulse 2s infinite;
   --animate-status-ping: status-ping 2s infinite;
+  /* A sent message the agent has not read yet; each dot runs the same wave, offset. */
+  --animate-pending-dot: pending-dot 1.4s infinite;
   /* Stash pulses hold a highlight for 1.2s; the row then eases back over 200ms, the count snaps.
      The row alternates two identical keyframes so each stash restarts it without a remount. */
   --animate-stash-pulse-row: stash-pulse-row 1400ms;
@@ -327,6 +362,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-code: var(--code-background);
   --color-foreground: var(--contrast-foreground);
   --color-background: var(--background);
+  /* text-background sits on a solid fill, so it must stay visible when a theme clears --background. */
+  --text-color-background: var(--app-theme-canvas, var(--background));
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
   --color-message-action: var(--message-action);
@@ -383,6 +420,18 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       color: var(--color-primary);
     }
   }
+  @keyframes pending-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.4;
+      animation-timing-function: steps(4);
+    }
+    30% {
+      opacity: 1;
+      animation-timing-function: steps(4);
+    }
+  }
   @keyframes status-pulse {
     0%,
     40% {
@@ -417,6 +466,37 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   @keyframes check-draw {
     from {
       stroke-dashoffset: 12;
+    }
+  }
+  @keyframes voice-live-word-in {
+    0% {
+      opacity: 0;
+      color: color-mix(in srgb, var(--foreground) 32%, transparent);
+      filter: blur(1.5px);
+    }
+    45% {
+      opacity: 0.94;
+      color: color-mix(in srgb, var(--foreground) 54%, transparent);
+      filter: blur(0);
+    }
+    100% {
+      opacity: 1;
+      color: var(--foreground);
+      filter: none;
+    }
+  }
+  @keyframes voice-live-tentative-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes voice-live-caret-pulse {
+    0%,
+    100% {
+      opacity: 0.92;
+    }
+    50% {
+      opacity: 0.22;
     }
   }
   @keyframes voice-level-in {
@@ -853,23 +933,19 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @layer base {
-  /* The cited reply carries the marker and the animated opacity. */
+  /* The cited reply carries the marker and the animated opacity. Both marks are neutral tints
+     of the text color, never the accent. */
   [data-citation-highlighted]::highlight(t3-assistant-citation),
   [data-citation-highlighted] ::highlight(t3-assistant-citation) {
     background-color: color-mix(
       in oklab,
-      var(--assistant-citation-highlight-color)
-        calc(var(--assistant-citation-highlight-opacity) * var(--assistant-citation-highlight-peak)),
+      var(--foreground) calc(var(--assistant-citation-highlight-opacity) * 100%),
       transparent
     );
   }
   [data-citation-comment-highlights]::highlight(t3-assistant-citation-comment),
   [data-citation-comment-highlights] ::highlight(t3-assistant-citation-comment) {
-    background-color: color-mix(
-      in oklab,
-      var(--assistant-citation-highlight-color) var(--assistant-citation-highlight-peak),
-      transparent
-    );
+    background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
   }
   :root {
     /* Keep the original T3 Code artwork palettes as the defaults. Built-in
@@ -2824,21 +2900,6 @@ code {
   }
 }
 
-/* Let the sortable rows open label clearance before painting the dividers.
-   This runs once per pickup; rows retain dnd-kit's normal 200ms transitions. */
-.sidebar-drag-boundary-label {
-  animation: sidebar-drag-label-reveal 200ms step-end;
-}
-
-@keyframes sidebar-drag-label-reveal {
-  from {
-    visibility: hidden;
-  }
-  to {
-    visibility: visible;
-  }
-}
-
 /* Rich text composer (Tiptap). The stored prompt stays markdown; only the
    surface renders styled text. Markers (** * ` ~~) appear as non-editable
    widgets while the caret is on styled text. */
@@ -2910,13 +2971,13 @@ code {
   position: relative;
 }
 
+/* Neutral like the rest of the composer; the system highlight is blue on macOS. */
 .composer-tiptap.ProseMirror-focused .composer-chip-range-selected::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 6px;
-  background: Highlight;
-  opacity: 0.3;
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
   pointer-events: none;
 }
 
@@ -2997,8 +3058,7 @@ code {
     --chat-lane-inset-end: initial;
     --chat-timeline-gutter: initial;
   }
-  .chat-scroll-to-bottom,
-  .chat-banner-lane {
+  .chat-scroll-to-bottom {
     inset-inline-start: var(--chat-lane-inset-start, 0px);
     inset-inline-end: var(--chat-lane-inset-end, 0px);
   }
@@ -3034,6 +3094,133 @@ code {
   outline-offset: -2px;
 }
 
+/* Live streaming dictation words rendered inside the composer without React re-renders. */
+[data-voice-live-preview="true"] [data-composer-placeholder] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+[data-voice-live-caret="true"] .composer-tiptap {
+  caret-color: transparent;
+}
+
+.composer-voice-live-preview {
+  pointer-events: none;
+  user-select: none;
+  white-space: pre-wrap;
+}
+
+.composer-voice-live-word {
+  transition: color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.composer-voice-live-word[data-voice-word="committed"] {
+  color: var(--foreground);
+}
+
+.composer-voice-live-word[data-voice-word="tentative"] {
+  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+}
+
+.composer-voice-live-word[data-voice-word="committed"][data-voice-animate="true"] {
+  animation: voice-live-word-in 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.composer-voice-live-word[data-voice-word="tentative"][data-voice-animate="true"] {
+  animation: voice-live-tentative-in 160ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.composer-voice-live-caret {
+  display: none;
+  width: 1.5px;
+  height: 1.12em;
+  margin-inline-start: 1px;
+  vertical-align: -0.18em;
+  border-radius: 1px;
+  background: var(--foreground);
+  animation: voice-live-caret-pulse 1.05s ease-in-out infinite;
+}
+
+[data-voice-live-caret="true"] .composer-voice-live-caret {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-voice-live-word,
+  .composer-voice-live-word[data-voice-animate="true"],
+  .composer-voice-live-caret {
+    transition: none;
+    animation: none;
+  }
+}
+
 .messages-timeline-scroll:focus-visible {
   outline: none;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Calm control language (classic/calm-controls). Three text sizes, two weights, three inks, two
+   state tints, one hairline, an ink action, a neutral focus ring, one control height and one
+   floating shadow. Every color derives from the theme variables, so each theme still owns its
+   palette in light and dark. Type and color tokens are registered as utilities below
+   (text-meta/body/title, font-body/strong, text-ink*, bg-fill-*, border-line, bg-action,
+   shadow-float); the rest are read with the (--token) syntax.
+   ------------------------------------------------------------------------------------------------ */
+@theme inline {
+  --text-meta: 0.6875rem;
+  --text-meta--line-height: 1rem;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.125rem;
+  --text-title: 0.9375rem;
+  --text-title--line-height: 1.25rem;
+  --font-weight-body: 400;
+  --font-weight-strong: 500;
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-fill-hover: var(--fill-hover);
+  --color-fill-active: var(--fill-active);
+  --color-line: var(--line);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
+  --shadow-float: var(--float-shadow);
+}
+
+:root {
+  --ink: var(--contrast-foreground);
+  --ink-muted: var(--classic-muted);
+  --ink-faint: color-mix(in oklab, var(--contrast-muted-foreground) 85%, var(--background));
+  /* State is a tint of the text color, not a line: hover, then pressed or open. */
+  --fill-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --fill-active: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --line: color-mix(in srgb, var(--foreground) 8%, transparent);
+  /* The one primary action is ink: the text color on the canvas. */
+  --action: var(--foreground);
+  --action-foreground: var(--background);
+  /* The composer's neutral ring, for focus everywhere. */
+  --focus-ring: color-mix(in srgb, var(--foreground) 45%, transparent);
+  --control-height: 1.75rem;
+  --row-height: 2rem;
+  /* The soft drop under anything that floats. Its hairline is the surface's border. */
+  --float-shadow: 0 8px 24px -12px rgb(0 0 0 / 24%);
+  --duration-hover: 100ms;
+  --duration-open: 160ms;
+
+  @variant dark {
+    --fill-hover: color-mix(in srgb, var(--foreground) 8%, transparent);
+    --fill-active: color-mix(in srgb, var(--foreground) 12%, transparent);
+    --float-shadow: 0 12px 32px -12px rgb(0 0 0 / 70%);
+  }
+}
+
+/* Calm controls: no blue for focus or "on". Focus everywhere is the composer's neutral ring
+   (themes used to set it from their accent), and the settings slider fills with ink instead of
+   the theme's action color. The theme selector repeats here so this outranks the theme block. */
+:root,
+html[data-theme-id]:not([data-theme-id=""]) {
+  --ring: var(--focus-ring);
+}
+.settings-slider {
+  --primary: var(--action);
 }

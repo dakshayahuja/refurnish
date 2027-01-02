@@ -3,22 +3,22 @@ import type { ReactNode } from "react";
 
 import { useThreadPopoutStore } from "./threadPopoutStore";
 
-type ConfirmDialogRequestOptions = ConfirmDialogOptions & {
+export interface AppConfirmDialogOptions extends ConfirmDialogOptions {
+  /** The confirm button's verb, such as Delete. Defaults to Confirm. */
+  readonly confirmLabel?: string;
   /** Scrolls between the question and the buttons. */
   readonly details?: ReactNode;
-  /** Replaces "Confirm". */
-  readonly confirmLabel?: string;
   /** A second answer beside Confirm. Choosing it runs `onSelect`, then resolves to false. */
   readonly alternative?: { readonly label: string; readonly onSelect: () => void };
-};
+}
 
 type Confirmation = {
   readonly message: string;
   readonly variant: ConfirmDialogVariant;
+  readonly confirmLabel: string | undefined;
   readonly initialFocus: ConfirmDialogOptions["initialFocus"];
   readonly details: ReactNode;
-  readonly confirmLabel: string | undefined;
-  readonly alternative: ConfirmDialogRequestOptions["alternative"];
+  readonly alternative: AppConfirmDialogOptions["alternative"];
 };
 
 type ConfirmDialogState =
@@ -58,15 +58,15 @@ function createConfirmDialogQueue() {
         if (listeners.delete(listener) && listeners.size === 0) reset();
       };
     },
-    request(message: string, options?: ConfirmDialogRequestOptions) {
+    request(message: string, options?: AppConfirmDialogOptions) {
       if (listeners.size === 0) return undefined;
       return new Promise<boolean>((resolve) => {
         pending.push({
           message,
           variant: options?.variant ?? "default",
+          confirmLabel: options?.confirmLabel,
           initialFocus: options?.initialFocus,
           details: options?.details,
-          confirmLabel: options?.confirmLabel,
           alternative: options?.alternative,
           resolve,
         });
@@ -108,7 +108,7 @@ function workingWindow() {
 /** Undefined means no themed host is available. */
 export function requestConfirmDialog(
   message: string,
-  options?: ConfirmDialogRequestOptions,
+  options?: AppConfirmDialogOptions,
   view = workingWindow(),
 ): Promise<boolean> | undefined {
   if (view?.closed) return undefined;

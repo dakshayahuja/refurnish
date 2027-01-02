@@ -1,6 +1,6 @@
 import type { IssueListEntry } from "@t3tools/contracts/issue";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon } from "~/classicIcons";
 
 import type { useOpenLink } from "~/browser/useOpenLink";
 import { cn } from "~/lib/utils";
@@ -62,7 +62,7 @@ export function IssueDetailGhost({
             </Button>
           </PullRequestDetailTitleRow>
           {/* Leaves room for the edit button, so the title wraps the same once loaded. */}
-          <h2 className="pr-7 text-base font-semibold leading-snug" dir={textDirection(seed.title)}>
+          <h2 className="pr-7 text-title font-strong text-ink" dir={textDirection(seed.title)}>
             {seed.title}
           </h2>
           <PullRequestMetaLine className="text-xs text-muted-foreground">

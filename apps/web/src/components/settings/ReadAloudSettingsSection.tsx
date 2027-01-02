@@ -49,7 +49,7 @@ import {
   Trash2Icon,
   UnplugIcon,
   XIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -527,7 +527,7 @@ function LocalSpeechModelBrowser({
         onDownloadedOnly={setDownloadedOnly}
       />
       <div
-        className="mt-2 mb-2 max-h-96 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/60"
+        className="mt-2 mb-2 max-h-96 divide-y divide-(--calm-page-line) overflow-y-auto rounded-lg border border-(--calm-page-line)"
         role="region"
         aria-label={gt`Read-aloud models`}
         tabIndex={0}

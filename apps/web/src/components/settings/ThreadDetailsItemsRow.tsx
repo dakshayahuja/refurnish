@@ -1,7 +1,8 @@
 import { useGT } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "~/classicIcons";
 
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { ThreadDetailsItemsMenuItems } from "../chat/ThreadDetailsItemsMenu";
 import {
   isDefaultThreadDetailsOrder,
@@ -13,6 +14,7 @@ import {
 } from "../chat/threadDetailsItems";
 import { Button } from "../ui/button";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Switch } from "../ui/switch";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
@@ -42,7 +44,7 @@ export function ThreadDetailsItemsRow() {
               <Button
                 variant="outline"
                 size="sm"
-                className="w-full justify-between sm:w-40"
+                className="w-full justify-between sm:w-45"
                 aria-label={gt`Thread details: ${{ enabled }} of ${{ total: THREAD_DETAILS_ITEMS.length }} on`}
               />
             }
@@ -55,6 +57,28 @@ export function ThreadDetailsItemsRow() {
           </MenuPopup>
         </Menu>
       }
+    />
+  );
+}
+
+export function ThreadDetailsStartOpenRow() {
+  const gt = useGT();
+  const row = useSearchableSetting()("thread-details-start-open");
+  const startOpen = useRightPanelStore((state) => state.threadDetailsStartOpen);
+  const setStartOpen = useRightPanelStore((state) => state.setThreadDetailsStartOpen);
+  return (
+    <SettingsRow
+      {...row}
+      description={gt`When off, the card stays hidden until you open it in a thread.`}
+      resetAction={
+        startOpen ? null : (
+          <SettingResetButton
+            ariaLabel={gt`Reset thread details to open by default`}
+            onClick={() => setStartOpen(true)}
+          />
+        )
+      }
+      control={<Switch checked={startOpen} onCheckedChange={setStartOpen} aria-label={row.title} />}
     />
   );
 }

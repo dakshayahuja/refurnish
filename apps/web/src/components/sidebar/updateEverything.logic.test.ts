@@ -7,7 +7,7 @@ import {
   collectChannelSwitchTargets,
   localSwitchBlockReason,
   collectServerUpdateTargets,
-  describeUpdateCapsule,
+  describeUpdateRun,
   finishMachineProviders,
   machineProviderFailure,
   resolveUpdateRunMachineStatus,
@@ -438,7 +438,7 @@ describe("resolveRestoredRetry", () => {
     providerFailure: null,
   });
 
-  it("rebuilds the target from the server as it is now, so the capsule offers Retry", () => {
+  it("rebuilds the target from the server as it is now, so the notice offers Retry", () => {
     const retry = resolveRestoredRetry(restored("remote"), [
       machine("other", "0.1.10", "boot-service"),
       machine("remote", "0.1.10", "boot-service"),
@@ -453,10 +453,24 @@ describe("resolveRestoredRetry", () => {
     });
     const run = { localVersion: null, phase: "updating" as const, restartAt: null, machines: [] };
     const view = { machine: restored("remote"), status: "failed" as const, restoredRetry: retry };
-    expect(describeUpdateCapsule(run, [view], null, 0).action).toBe("retry");
-    expect(describeUpdateCapsule(run, [{ ...view, restoredRetry: null }], null, 0).action).toBe(
+    expect(describeUpdateRun(run, [view], null, 0).action).toBe("retry");
+    expect(describeUpdateRun(run, [{ ...view, restoredRetry: null }], null, 0).action).toBe(
       "dismiss",
     );
+  });
+
+  it("counts finished machines, and names the machine when there is only one", () => {
+    const run = { localVersion: null, phase: "updating" as const, restartAt: null, machines: [] };
+    const active = {
+      machine: restored("remote"),
+      status: "restarting" as const,
+      restoredRetry: null,
+    };
+    const now = active.machine.startedAt;
+    expect(describeUpdateRun(run, [active], null, now).label).toBe("Updating remote");
+    expect(
+      describeUpdateRun(run, [active, { ...active, status: "done" }], null, now),
+    ).toMatchObject({ label: "Updating", detail: "1 of 2" });
   });
 });
 

@@ -1,6 +1,6 @@
 import type { PullRequestInvolvement, PullRequestListState } from "@t3tools/contracts/pullRequest";
 import { T, useGT, useMessages } from "gt-react";
-import { Plug2Icon, SearchIcon } from "lucide-react";
+import { Plug2Icon, SearchIcon } from "~/classicIcons";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { isElectron } from "~/env";
@@ -265,7 +265,7 @@ export function PullRequestsColumn({
                 {savedViewsMenu}
                 <PullRequestCompactFilterMenu
                   label={gt`Filter by provider`}
-                  outlined
+                  toolbar
                   iconOnly={host !== undefined}
                   triggerIcon={<Plug2Icon aria-hidden className="size-4" />}
                   triggerLabel={gt({ context: "all providers" })`All`}
@@ -300,8 +300,8 @@ function PullRequestRefreshControl({
   const gt = useGT();
   return (
     <Button
-      size={compact ? "icon-sm" : "icon"}
-      variant={compact ? "ghost" : "outline"}
+      size="icon-sm"
+      variant={compact ? "ghost" : "ghost-muted"}
       aria-label={gt`Refresh pull requests`}
       onClick={onRefresh}
       disabled={refreshing}

@@ -31,7 +31,9 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
+import * as Schema from "effect/Schema";
 import { memo, use, useState, type ReactNode } from "react";
+import { readLocalStorageValue, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import {
   createMessageAttachmentPreviewProjector,
   selectMessageImageResources,
@@ -52,10 +54,9 @@ import {
   type LucideIcon,
   MessagesSquareIcon,
   MonitorUpIcon,
-  Redo2Icon,
   PencilIcon,
   LinkIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { Button } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, useModelSwitchNote } from "./V2LifecycleRow";
@@ -104,7 +105,6 @@ import {
   MESSAGE_HEADING_LEVEL,
   MessageAuthorHeading,
   OwnerMessageAuthorContext,
-  TimelineRowTimestamp,
 } from "./TimelineRowParts";
 import { loneVideoFrame } from "@t3tools/client-runtime/lone-video-frame";
 import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
@@ -125,49 +125,92 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 const MEDIA_EDGE_CLASS_NAME =
   "relative after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/9 dark:after:ring-white/12";
 
-// Attachments carry no dimensions, so the frame keeps its 192px reservation until the image
-// loads. Most screenshots fill that height; only a short image that loads on screen shrinks it.
+const LONE_IMAGE_SIZES_KEY = "t3code:message-image-sizes";
+const StoredLoneImageSizes = Schema.Array(
+  Schema.Struct({ id: Schema.String, width: Schema.Number, height: Schema.Number }),
+);
+const NO_STORED_SIZES: typeof StoredLoneImageSizes.Type = [];
+
+// Attachments carry no dimensions. Remembering them, across reloads too, lets a row reserve the
+// image's exact frame before it loads, so the timeline does not move when it arrives.
+const loneImageNaturalSizes = new Map<string, { width: number; height: number }>(
+  readLocalStorageValue(LONE_IMAGE_SIZES_KEY, NO_STORED_SIZES, StoredLoneImageSizes).map(
+    ({ id, width, height }) => [id, { width, height }],
+  ),
+);
+
+function rememberLoneImageSize(id: string, size: { width: number; height: number }) {
+  loneImageNaturalSizes.delete(id);
+  loneImageNaturalSizes.set(id, size);
+  if (loneImageNaturalSizes.size > 256) {
+    const oldest = loneImageNaturalSizes.keys().next().value;
+    if (oldest !== undefined) loneImageNaturalSizes.delete(oldest);
+  }
+  writeLocalStorageValue(
+    LONE_IMAGE_SIZES_KEY,
+    Array.from(loneImageNaturalSizes, ([storedId, stored]) => ({ id: storedId, ...stored })),
+    NO_STORED_SIZES,
+    StoredLoneImageSizes,
+  );
+}
+
+/** The frame takes the image's own shape, so its corners clip the image and no band shows. */
 function LoneMessageImage({
+  id,
+  src,
   name,
   mimeType,
-  src,
 }: {
+  readonly id: string;
+  readonly src: string;
   readonly name: string;
   readonly mimeType: string;
-  readonly src: string;
 }) {
-  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const [natural, setNatural] = useState(() => loneImageNaturalSizes.get(id) ?? null);
   const measure = (image: HTMLImageElement | null) => {
     if (natural !== null || !image?.complete) return;
     if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
-    setNatural({ width: image.naturalWidth, height: image.naturalHeight });
+    const size = { width: image.naturalWidth, height: image.naturalHeight };
+    rememberLoneImageSize(id, size);
+    setNatural(size);
   };
   const frame = natural ? loneImageFrameSize(natural) : null;
+  // The image element stays mounted as its size arrives, so a decoded HEIC or TIFF is kept.
   return (
-    <AttachmentImage
-      ref={measure}
-      name={name}
-      mimeType={mimeType}
-      src={src}
-      alt={name}
-      decoding="async"
-      loading="lazy"
-      onLoad={(event) => measure(event.currentTarget)}
-      className={cn(
-        "block max-w-full transform-gpu object-contain",
-        frame ? "h-auto" : "h-48 w-auto min-w-24",
-      )}
-      style={
+    <span
+      className={
         frame
-          ? {
-              width: frame.width,
-              // A narrower column shrinks the frame through its aspect ratio.
-              aspectRatio: `${frame.width} / ${frame.height}`,
-              minHeight: Math.min(LONE_IMAGE_MIN_SIDE_PX, frame.height),
-            }
-          : undefined
+          ? "contents"
+          : "relative flex h-48 w-64 min-h-[72px] max-w-full items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70"
       }
-    />
+    >
+      {frame ? null : name}
+      <AttachmentImage
+        ref={measure}
+        name={name}
+        mimeType={mimeType}
+        src={src}
+        alt={name}
+        decoding="async"
+        loading="lazy"
+        onLoad={(event) => measure(event.currentTarget)}
+        className={
+          frame
+            ? // A narrower column shrinks the frame through its aspect ratio, keeping the image's shape.
+              "block h-auto max-w-full transform-gpu object-contain"
+            : "invisible absolute inset-0 size-full"
+        }
+        style={
+          frame
+            ? {
+                width: frame.width,
+                aspectRatio: `${frame.width} / ${frame.height}`,
+                minHeight: Math.min(LONE_IMAGE_MIN_SIDE_PX, frame.height),
+              }
+            : undefined
+        }
+      />
+    </span>
   );
 }
 
@@ -532,6 +575,7 @@ function AutomationMessageRow({
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
+  const m = useMessages();
   const [expanded, setExpanded] = useState(false);
   const revealRef = findRevealRef(() => setExpanded(true));
   const { text, scheduledTaskId } = resolveUserMessagePresentation(row.message);
@@ -544,13 +588,14 @@ function AutomationMessageRow({
   const promptLink = promptLinkFor(text);
   // Find reads the DOM, so a folded prompt stays mounted but hidden while find is open.
   const bodyMounted = expanded || ctx.findActive;
+  const isCaptain = use(CaptainTimelineContext);
+  const delivery = userMessageDelivery(row, isCaptain);
 
   return (
     <div className="group flex flex-col items-end gap-1" data-user-message-attribution="automation">
-      <UserMessageDeliveryMarker row={row} />
       <div
         className={cn(
-          "min-w-0 max-w-[80%] rounded-2xl bg-message text-message-foreground [--code-block-backdrop:var(--message-surface)]",
+          "relative min-w-0 max-w-[80%] rounded-2xl bg-message text-message-foreground [--code-block-backdrop:var(--message-surface)]",
           BUBBLE_CHIP_CLASS_NAME,
           expanded && "w-full",
         )}
@@ -564,7 +609,13 @@ function AutomationMessageRow({
           summary={summary}
           expanded={expanded}
           onToggle={() => setExpanded((value) => !value)}
+          status={
+            delivery && expanded ? (
+              <UserMessagePendingMarker delivery={delivery} inline />
+            ) : undefined
+          }
         />
+        {delivery && !expanded ? <UserMessagePendingMarker delivery={delivery} folded /> : null}
         {bodyMounted ? (
           <div className={FOLDED_BODY_CLIP_CLASS_NAME}>
             {/* `beforematch` does not bubble, so the reveal listener sits on the hidden fold itself. */}
@@ -581,6 +632,7 @@ function AutomationMessageRow({
           </div>
         ) : null}
       </div>
+      <UserMessageProblem row={row} />
       {note ? <div className="flex max-w-full justify-end pe-1">{note}</div> : null}
       {expanded ? (
         <div className={cn("flex w-full max-w-[80%] justify-end pe-1", ACTIONS_REVEAL_CLASS_NAME)}>
@@ -594,11 +646,18 @@ function AutomationMessageRow({
                 <T>Open automation</T>
               </Link>
             ) : null}
-            <TimelineRowTimestamp
-              createdAt={row.message.createdAt}
-              timestampFormat={ctx.timestampFormat}
-              alwaysVisible
-            />
+            <SharedTooltipTrigger
+              render={<time className="text-muted-foreground" dateTime={row.message.createdAt} />}
+              label={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}
+            >
+              {formatDayAwareTimestamp(
+                row.message.createdAt,
+                ctx.timestampFormat,
+                undefined,
+                undefined,
+                m,
+              )}
+            </SharedTooltipTrigger>
             <div className="flex items-center gap-0.5">
               {typeof revertTurnCount === "number" && (
                 <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
@@ -638,6 +697,8 @@ export function FoldedMessageHeader(props: {
   summary: string;
   expanded: boolean;
   onToggle: () => void;
+  /** Drawn before the chevron when the bubble is full width and has no gutter for it. */
+  status?: ReactNode;
   /** Opens what `label` names, which then is a link beside the toggle instead of part of it. */
   onOpenLabel?: (() => void) | undefined;
 }) {
@@ -675,6 +736,7 @@ export function FoldedMessageHeader(props: {
       <span className="min-w-0 flex-1 truncate" dir={textDirection(props.summary)}>
         {props.summary.normalize("NFC")}
       </span>
+      {props.status}
       <ChevronDownIcon
         className={cn(
           "size-3.5 shrink-0 text-muted-foreground transition-transform",
@@ -848,12 +910,14 @@ function UserTimelineRow({
         ? ""
         : reference.label,
     ).trim() === "";
+  // Media and file cards can precede a recording even when there is no text bubble.
   const audioOnly =
     !folded &&
     userMessage.attribution !== "guest" &&
     userAudio.length > 0 &&
-    regularImages.length + userVideos.length + otherUserFiles.length + unknownAttachments.length ===
-      0 &&
+    unknownAttachments.length === 0 &&
+    (regularImages.length + userVideos.length + otherUserFiles.length === 0 ||
+      userAudio.some((file) => voiceMessageDuration(file) !== null)) &&
     replaceComposerContextReferences(resolvedContext.text, (reference) =>
       attachmentReferences.some(
         (attached) =>
@@ -865,11 +929,7 @@ function UserTimelineRow({
     ).trim() === "";
   // Files sent with words sit above the bubble as cards, as media does; the words keep their names.
   const filesAboveText =
-    !folded &&
-    userMessage.attribution !== "guest" &&
-    !fileCardsOnly &&
-    !audioOnly &&
-    otherUserFiles.length > 0;
+    !folded && userMessage.attribution !== "guest" && !fileCardsOnly && otherUserFiles.length > 0;
   const fileCopyMarkdown = (file: ChatFileAttachment) =>
     attachmentReferences.find((reference) => reference.attachmentId === file.id)?.source;
   const plainText = replaceComposerContextReferences(
@@ -1074,14 +1134,15 @@ function UserTimelineRow({
                   ctx.onImageExpand(preview);
                 }}
               >
-                {/* Isolate the thumbnail raster from nearby activity repaints in Chromium. */}
                 {loneImage && image.source?.kind !== "snap-shot" ? (
                   <LoneMessageImage
+                    id={image.id}
+                    src={image.previewUrl}
                     name={image.name}
                     mimeType={image.mimeType}
-                    src={image.previewUrl}
                   />
                 ) : (
+                  // Isolate the thumbnail raster from nearby activity repaints in Chromium.
                   <AttachmentImage
                     name={image.name}
                     mimeType={image.mimeType}
@@ -1130,9 +1191,43 @@ function UserTimelineRow({
       </div>
     ) : null;
 
-  // Touch shows actions all the time, and narrow lanes have no room beside the
-  // bubble, so both keep the actions on their own line.
+  const recordings: ReactNode[] = [];
+  const inlineAudio: ReactNode[] = [];
+  for (const file of userAudio) {
+    const duration = voiceMessageDuration(file);
+    const aboveText =
+      duration !== null && !audioOnly && !folded && userMessage.attribution !== "guest";
+    const previews = aboveText ? recordings : inlineAudio;
+    previews.push(
+      <InlineAudioPreview
+        key={file.id}
+        name={file.name}
+        voiceDuration={duration}
+        variant={aboveText || audioOnly ? "bubble" : "chip"}
+        environmentId={ctx.activeThreadEnvironmentId}
+        resource={
+          file.downloadable === false
+            ? undefined
+            : {
+                _tag: "attachment",
+                attachmentId: file.id,
+                fileName: file.name,
+                mimeType: file.mimeType,
+                disposition: "inline",
+              }
+        }
+        onOpen={file.downloadable === false ? undefined : () => ctx.onFileOpen(file)}
+      />,
+    );
+  }
+  const attachmentsAboveText = filesAboveText || recordings.length > 0;
+
+  // Keep actions reachable on touch. On desktop, grouped bubbles share the gutter.
   const floatActions = row.groupedWithNext === true && !coarsePointer;
+  const isCaptain = use(CaptainTimelineContext);
+  const delivery = userMessageDelivery(row, isCaptain);
+  // An expanded fold spans the row, so its dots move into the header.
+  const pendingInHeader = delivery && folded && expanded;
   const messageActions = (
     <div
       className={cn(
@@ -1141,7 +1236,7 @@ function UserTimelineRow({
       )}
     >
       <SharedTooltipTrigger
-        render={<p className="text-muted-foreground text-xs tabular-nums" />}
+        render={<time className="text-muted-foreground" dateTime={row.message.createdAt} />}
         label={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}
       >
         {formatDayAwareTimestamp(
@@ -1181,12 +1276,11 @@ function UserTimelineRow({
     </div>
   );
   const footerActions =
-    !folded || expanded ? (
+    !floatActions && (!folded || expanded) ? (
       <div
         className={cn(
           "flex justify-end",
           note ? "max-w-full shrink-0" : "w-full max-w-[80%] pe-1",
-          floatActions && "@min-[37rem]:hidden",
           ACTIONS_REVEAL_CLASS_NAME,
         )}
       >
@@ -1212,7 +1306,6 @@ function UserTimelineRow({
           <GuestMessageName name={userMessage.guestName} />
         </div>
       ) : null}
-      <UserMessageDeliveryMarker row={row} />
       {mediaAboveText ? (
         <div className="flex max-w-[80%] justify-end">
           {/* The heading leads the media so screen readers reach it before the images. */}
@@ -1220,23 +1313,26 @@ function UserTimelineRow({
           {mediaBlock}
         </div>
       ) : null}
-      {filesAboveText ? (
+      {attachmentsAboveText ? (
         <div
           className="flex max-w-[80%] flex-col items-end gap-1"
           onCopyCapture={onBodyCopyCapture}
         >
           {mediaAboveText ? null : <MessageAuthorHeading>{author}</MessageAuthorHeading>}
-          <UserFileCards
-            files={otherUserFiles}
-            copyMarkdownFor={fileCopyMarkdown}
-            lastCardClassName="rounded-br-md"
-          />
+          {filesAboveText ? (
+            <UserFileCards
+              files={otherUserFiles}
+              copyMarkdownFor={fileCopyMarkdown}
+              lastCardClassName="rounded-br-md"
+            />
+          ) : null}
+          {recordings}
         </div>
       ) : null}
       <div
         className={cn(
           "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
-          (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
+          (mediaAboveText || attachmentsAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
@@ -1251,7 +1347,7 @@ function UserTimelineRow({
         data-user-message-bubble=""
       >
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
-        {mediaAboveText || filesAboveText ? null : (
+        {mediaAboveText || attachmentsAboveText ? null : (
           <MessageAuthorHeading>
             {folded
               ? senderLabel
@@ -1273,6 +1369,9 @@ function UserTimelineRow({
                 ? () => ctx.onOpenThread(senderRef.threadId, senderRef.environmentId)
                 : undefined
             }
+            status={
+              pendingInHeader ? <UserMessagePendingMarker delivery={delivery} inline /> : undefined
+            }
           />
         ) : null}
         {/* Find reads the DOM, so a folded message stays mounted but hidden while find is open. */}
@@ -1287,29 +1386,9 @@ function UserTimelineRow({
               data-thread-find-scroll={folded ? "" : undefined}
             >
               {!mediaAboveText && mediaBlock}
-              {userAudio.length > 0 ? (
+              {inlineAudio.length > 0 ? (
                 <div className={cn("flex max-w-full flex-col gap-1", !audioOnly && "mb-2")}>
-                  {userAudio.map((file) => (
-                    <InlineAudioPreview
-                      key={file.id}
-                      name={file.name}
-                      voiceDuration={voiceMessageDuration(file)}
-                      variant={audioOnly ? "bubble" : "chip"}
-                      environmentId={ctx.activeThreadEnvironmentId}
-                      resource={
-                        file.downloadable === false
-                          ? undefined
-                          : {
-                              _tag: "attachment",
-                              attachmentId: file.id,
-                              fileName: file.name,
-                              mimeType: file.mimeType,
-                              disposition: "inline",
-                            }
-                      }
-                      onOpen={file.downloadable === false ? undefined : () => ctx.onFileOpen(file)}
-                    />
-                  ))}
+                  {inlineAudio}
                 </div>
               ) : null}
               {fileCardsOnly ? (
@@ -1422,10 +1501,17 @@ function UserTimelineRow({
             </div>
           </div>
         ) : null}
+        {delivery && !pendingInHeader ? (
+          <UserMessagePendingMarker
+            delivery={delivery}
+            folded={folded}
+            yieldsToActions={floatActions}
+          />
+        ) : null}
         {floatActions ? (
           <div
             className={cn(
-              "absolute end-full top-1/2 me-2 hidden w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2 @min-[37rem]:flex",
+              "absolute end-full top-1/2 me-2 flex w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2",
               ACTIONS_REVEAL_CLASS_NAME,
             )}
           >
@@ -1433,6 +1519,7 @@ function UserTimelineRow({
           </div>
         ) : null}
       </div>
+      <UserMessageProblem row={row} />
       {note ? (
         <div className="flex w-full max-w-[80%] min-w-0 flex-wrap-reverse items-center justify-end gap-x-2 pe-1">
           {footerActions}
@@ -1449,51 +1536,94 @@ function UserTimelineRow({
 const ACTIONS_REVEAL_CLASS_NAME =
   "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 has-[[aria-describedby]]:opacity-100";
 
-function UserMessageDeliveryMarker({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+function userMessageDelivery(row: Extract<TimelineRow, { kind: "message" }>, isCaptain: boolean) {
+  if (!row.projectedItem && row.message.sending) return "sending";
+  // A captain takes every message at once, so how one reached it is not worth a mark.
+  if (isCaptain) return null;
+  if (
+    (row.message.inputIntent === "steer" ||
+      row.message.inputIntent === "promoted_queued_to_steer") &&
+    row.projectedItem?.item.status === "pending"
+  )
+    return "unread";
+  return null;
+}
+
+const PENDING_DOT_DELAYS_MS = [0, 160, 320] as const;
+
+/**
+ * Three dots in the bubble's start gutter, level with its last line. Absolute, so the message
+ * never moves when they appear or go. Inline, they sit in an expanded fold's header instead.
+ */
+function UserMessagePendingMarker({
+  delivery,
+  folded = false,
+  inline = false,
+  yieldsToActions = false,
+}: {
+  readonly delivery: "sending" | "unread";
+  readonly folded?: boolean;
+  readonly inline?: boolean;
+  /** Grouped desktop bubbles float their actions in the same gutter on hover. */
+  readonly yieldsToActions?: boolean;
+}) {
   const gt = useGT();
-  const isCaptain = use(CaptainTimelineContext);
-  const intent = row.message.inputIntent;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <span
+          className={cn(
+            "flex shrink-0 items-center gap-0.75 text-muted-foreground",
+            inline ? "px-0.5" : cn("absolute end-full bottom-0 me-2", folded ? "h-9" : "h-11"),
+            yieldsToActions &&
+              "transition-opacity duration-200 group-focus-within:opacity-0 group-hover:opacity-0",
+          )}
+          data-user-message-pending="true"
+        />
+      }
+      label={
+        delivery === "sending"
+          ? gt`Sending message`
+          : gt`Waiting for the agent to read this. It reads new messages between steps, after a running command finishes.`
+      }
+    >
+      {PENDING_DOT_DELAYS_MS.map((delay) => (
+        <span
+          key={delay}
+          aria-hidden="true"
+          className="size-1 rounded-full bg-current opacity-40 animate-pending-dot motion-reduce:animate-none motion-reduce:opacity-70"
+          style={{ animationDelay: `${delay}ms` }}
+        />
+      ))}
+      <span className="sr-only">
+        {delivery === "sending"
+          ? gt`Sending message`
+          : gt({
+              context: "status, a sent message the agent has not read yet",
+            })`Not read yet`}
+      </span>
+    </SharedTooltipTrigger>
+  );
+}
+
+/** Under a message the agent never got: not sent, or stopped before it was read. */
+function UserMessageProblem({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+  const gt = useGT();
   const delivery = resolveUserMessageDelivery({
-    intent,
+    intent: row.message.inputIntent,
     status: row.projectedItem?.item.status,
     continuesSteer: row.continuesSteer === true,
   });
-  if (delivery === null) return null;
-  const failed = delivery.state === "failed";
-  const cancelled = delivery.state === "cancelled";
-  const unread = delivery.state === "unread";
-  const className =
-    "me-1 flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground";
-  const problem = failed ? (
-    <span className="text-destructive">{gt`Not sent`}</span>
-  ) : cancelled ? (
-    <span className="text-destructive">{gt({ context: "steer status" })`Cancelled`}</span>
-  ) : null;
-  // A captain takes every message at once, so how one reached it is not worth a label.
-  if (!delivery.isSteer || (isCaptain && problem === null)) {
-    return problem === null ? null : <div className={className}>{problem}</div>;
+  if (delivery?.state === "failed") {
+    return <p className="me-1 text-xs text-destructive">{gt`Not sent`}</p>;
   }
+  if (delivery?.state !== "cancelled") return null;
   return (
     <SharedTooltipTrigger
-      render={<div className={className} data-user-message-intent={intent} />}
-      label={
-        unread
-          ? gt`Waiting for the agent to read this. It reads steers between steps, after a running command finishes.`
-          : cancelled
-            ? gt`Stopped before the agent confirmed reading this. It may not have been delivered.`
-            : failed
-              ? gt`Not sent`
-              : intent === "promoted_queued_to_steer"
-                ? gt`Originally queued, then promoted to steer the active turn`
-                : gt`Steered the active turn`
-      }
+      render={<p className="me-1 text-xs text-destructive" />}
+      label={gt`Stopped before the agent confirmed reading this. It may not have been delivered.`}
     >
-      <Redo2Icon aria-hidden="true" className="size-3" />
-      {unread
-        ? gt`Steer · waiting to be read`
-        : gt({ context: "noun, a message that steers the running turn" })`Steer`}
-      {problem ? <span aria-hidden="true">·</span> : null}
-      {problem}
+      {gt({ context: "steer status" })`Cancelled`}
     </SharedTooltipTrigger>
   );
 }

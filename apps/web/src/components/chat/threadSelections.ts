@@ -112,5 +112,16 @@ export const selectConversationRows = (rows: Rows) =>
 export const selectCompactionRows = (rows: Rows) =>
   rows.filter((row) => row.item.type === "compaction");
 
+/** Requests the composer pill can answer, and failed turns' own rows; both change rarely. */
+export const selectRequestRows = (rows: Rows) =>
+  rows.filter(
+    ({ item }) =>
+      item.type === "secret_request" ||
+      item.type === "feedback_request" ||
+      item.type === "handoff_request" ||
+      item.type === "link_request",
+  );
+export const selectErrorRows = (rows: Rows) => rows.filter(({ item }) => item.type === "error");
+
 export const selectHasDeferredTurnWork = (rows: Rows) =>
   rows.some((row) => row.item.deferredWork?.deferredTurn === true);

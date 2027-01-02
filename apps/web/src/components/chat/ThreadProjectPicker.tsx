@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
-import { FolderIcon } from "lucide-react";
+import { FolderIcon } from "~/classicIcons";
 import { useState } from "react";
 
 import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
@@ -136,8 +136,7 @@ export function ThreadProjectPicker(props: {
         <CommandPaletteContent
           aria-label={label}
           autoHighlight="always"
-          footerActionLabel={gt`Move`}
-          footerTrailing={
+          footer={
             <span className="text-muted-foreground text-xs">
               <T>Files don't move</T>
             </span>

@@ -37,7 +37,7 @@ import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
-import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
+import { ThreadDetailsItemsRow, ThreadDetailsStartOpenRow } from "./ThreadDetailsItemsRow";
 import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
@@ -159,7 +159,7 @@ export function AppearanceSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection {...subsection("appearance")} variant="plain" hideTitle>
-        <div id={searchableSetting("theme").id}>
+        <div>
           <ThemeLibrary
             appearanceMode={appearanceMode}
             customThemes={customThemes}
@@ -193,9 +193,9 @@ export function AppearanceSettingsPanel() {
             ) : null
           }
           control={
-            <div className="flex w-full items-center gap-3 sm:w-52">
+            <div className="flex w-full items-center gap-3 sm:w-45">
               <output
-                className="min-w-12 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+                className="min-w-9 text-right text-xs tabular-nums text-muted-foreground"
                 htmlFor="appearance-contrast"
               >
                 {settings.appearanceContrast}%
@@ -239,9 +239,9 @@ export function AppearanceSettingsPanel() {
             ) : null
           }
           control={
-            <div className="flex w-full items-center gap-3 sm:w-52">
+            <div className="flex w-full items-center gap-3 sm:w-45">
               <output
-                className="min-w-12 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+                className="min-w-9 text-right text-xs tabular-nums text-muted-foreground"
                 htmlFor="glass-opacity"
               >
                 {settings.glassOpacity}%
@@ -305,7 +305,7 @@ export function AppearanceSettingsPanel() {
             ) : null
           }
           control={
-            <div className="w-full sm:w-40">
+            <div className="w-full sm:w-45">
               <Select
                 value={settings.chatWidth}
                 onValueChange={(value) => {
@@ -339,7 +339,7 @@ export function AppearanceSettingsPanel() {
             ) : null
           }
           control={
-            <div className="w-full sm:w-40">
+            <div className="w-full sm:w-45">
               <Select
                 value={settings.htmlPreviewWidth}
                 onValueChange={(value) => {
@@ -366,6 +366,7 @@ export function AppearanceSettingsPanel() {
           }
         />
         <ThreadDetailsItemsRow />
+        <ThreadDetailsStartOpenRow />
         <SidebarRowLayoutRow />
         <SettingsRow
           {...searchableSetting("effort-display")}
@@ -381,7 +382,7 @@ export function AppearanceSettingsPanel() {
             ) : null
           }
           control={
-            <div className="w-full sm:w-40">
+            <div className="w-full sm:w-45">
               <Select
                 value={settings.effortDisplay}
                 onValueChange={(value) => {
@@ -436,11 +437,11 @@ export function AppearanceSettingsPanel() {
             {...searchableSetting("panel-animations")}
             description={gt`Set how fast panels open and close.`}
             control={
-              <div className="grid w-full grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:w-auto sm:grid-cols-[7rem_13rem] sm:gap-4">
+              <div className="grid w-full grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:w-auto sm:grid-cols-[7rem_11.25rem] sm:gap-4">
                 <PanelAnimationsPreview durationMs={settings.panelAnimationDurationMs} />
                 <div className="flex w-full items-center gap-3">
                   <output
-                    className="min-w-16 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+                    className="min-w-12 text-right text-xs tabular-nums text-muted-foreground"
                     htmlFor="panel-animation-duration"
                   >
                     {settings.panelAnimationDurationMs} ms
@@ -510,7 +511,7 @@ export function AppearanceSettingsPanel() {
               >
                 <SelectTrigger
                   size="sm"
-                  className="w-full sm:w-40"
+                  className="w-full sm:w-45"
                   aria-label={gt`Environment identification`}
                 >
                   <SelectValue>{environmentIdentificationLabel}</SelectValue>

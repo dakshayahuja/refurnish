@@ -66,8 +66,8 @@ export function SidebarSectionPlaceholder(props: {
       {props.showHint ? (
         <div
           className={cn(
-            "absolute inset-x-0 top-0 flex h-9 items-center justify-center rounded-md border border-dashed border-sidebar-foreground/25 text-xs text-sidebar-foreground/80",
-            props.isDropTarget && "border-primary/40 bg-primary/5 text-primary",
+            "absolute inset-x-0 top-0 flex h-9 items-center justify-center rounded-md bg-sidebar-foreground/5 text-xs text-muted-foreground",
+            props.isDropTarget && "bg-sidebar-foreground/10 text-sidebar-foreground",
           )}
         >
           {props.label}
@@ -79,70 +79,113 @@ export function SidebarSectionPlaceholder(props: {
 
 export function SidebarDragBoundary(props: {
   marker: "pinned-header" | "pinned-divider";
-  label: string;
-  visible: boolean;
-  isDropTarget: boolean;
+  /** Leaves room between the sections and the rest. */
+  gap?: boolean;
+  /** Draws the line in that room; only while a row is carried, so no row moves. */
+  divider?: boolean;
 }) {
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
+      className={cn(
+        "pointer-events-none relative mx-2 -mb-px",
+        props.gap ? "h-[calc(1rem+2px)]" : "h-0",
+      )}
     >
-      {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
-          <span
-            className={cn(
-              "shrink-0 text-xs font-medium",
-              props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
-            )}
-          >
-            {props.label}
+      {props.marker === "pinned-divider" && (
+        <span
+          aria-hidden
+          data-drag-boundary
+          className={cn(
+            "absolute inset-x-0 top-1/2 h-px -translate-y-1/2",
+            props.divider && "bg-sidebar-border",
+          )}
+        />
+      )}
+    </SortableSidebarMarker>
+  );
+}
+
+/** Unsent drafts: a heading and its rows as one block, since draft rows are never sorted. */
+export function SidebarDraftsSection(props: {
+  label: string;
+  count: number;
+  toggle: { expanded: boolean; onToggle: () => void };
+  children: ReactNode;
+}) {
+  return (
+    <SortableSidebarMarker marker="drafts" data-testid="sidebar-drafts" className="relative">
+      <div className="mx-0.5 mb-px h-8">
+        <CollapsibleSectionHeader
+          data-sidebar-row="shelf:drafts"
+          aria-label={`${props.label} ${props.count}`}
+          onClick={props.toggle.onToggle}
+          expanded={props.toggle.expanded}
+          variant="plain"
+          data-testid="sidebar-drafts-shelf-toggle"
+        >
+          {props.label}
+          <span className="ms-1.5 text-inbox-detail font-normal tabular-nums opacity-80">
+            {props.count}
           </span>
-          <span
-            aria-hidden
-            className={cn(
-              "h-px flex-1",
-              props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
-            )}
-          />
-        </div>
-      ) : null}
+        </CollapsibleSectionHeader>
+      </div>
+      <ul role="presentation" className="flex flex-col gap-px">
+        {props.children}
+      </ul>
     </SortableSidebarMarker>
   );
 }
 
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker:
+    | "pinned-header"
+    | "groups-header"
+    | "needs-header"
+    | "working-header"
+    | "idle-header"
+    | "snoozed-header"
+    | "settled-header";
   label: string;
-  /** A muted trailing count. */
+  /** Shown beside the label so every section keeps its divider. */
   count: number;
+  /** Shown after the count. */
+  mark?: ReactNode;
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
-  const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+  const shelf = props.marker.replace("-header", "");
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn(
+        "relative mx-0.5 h-8",
+        // The Pinned and Groups headings are also drag boundaries, which the drag preview measures
+        // one pixel short. A pixel taller with the boundary's negative margin, they sit as the others do.
+        (props.marker === "pinned-header" || props.marker === "groups-header") &&
+          "-mb-px h-[calc(2rem+1px)]",
+        props.className,
+      )}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
+        // A mark names its own state, so the content names the button.
+        aria-label={props.mark ? undefined : `${props.label} ${props.count}`}
         onClick={props.count > 0 ? props.toggle.onToggle : undefined}
         expanded={props.count > 0 ? props.toggle.expanded : undefined}
+        variant="plain"
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
         {props.label}
+        <span className="ms-1.5 text-inbox-detail font-normal tabular-nums opacity-80">
+          {props.count}
+        </span>
+        {props.mark}
       </CollapsibleSectionHeader>
     </SortableSidebarMarker>
   );

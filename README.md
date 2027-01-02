@@ -1,88 +1,119 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/wordmark-dark.svg">
+  <img src="logo/wordmark-light.svg" alt="refurnish" height="56">
+</picture>
 
-<h1 align="center">T3 Code</h1>
+A different interface for the [T3 Code](https://t3.codes) desktop app. Your threads, agents and settings stay as they are.
 
-<p align="center">The open-source control plane for coding agents.</p>
+refurnish is unofficial: it is based on T3 Code's source code, but it is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
 
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/user/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.webp">
+  <img src="docs/app-light.webp" alt="A thread in refurnish. The sidebar groups threads into Needs you and Working, and a card beside the chat shows the branch, the changes and how much of each limit is left.">
+</picture>
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+<!-- video: when it is ready, drag the mp4 into this file in GitHub's web editor and leave the link it makes alone on this line -->
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+## What is different
 
-Use your existing agent subscription or API key. T3 Code is free and open source.
+T3 Code's own interface is on the left, refurnish on the right.
+
+**Approvals, questions and secrets wait right above the composer.**
+
+![Left: the approval is a card in the middle of the chat. Right: it sits directly above the composer.](docs/approval.webp)
+
+**Each row in the sidebar says what the thread is waiting for.**
+
+![Left: a row says Approval. Right: the row shows the command that needs approval, and the one below shows the question.](docs/sidebar.webp)
+
+**The details card shows what is left of your session, your week and the context.**
+
+![Left: the card has a row for Finder and one for scripts. Right: Finder is a button, and session, weekly and context limits have rows.](docs/details.webp)
+
+**An error shows up once.**
+
+![Left: the same error is in the chat and in a notice that covers the message. Right: it is only in the chat.](docs/error.webp)
+
+Also:
+
+- Working threads stay in view instead of starting folded away.
+- Settings open beside your threads, not over them.
+- The side panel lists only what you can open right now, and the button that opens it stays put.
 
 ## Install
 
-### Desktop app
+> [!WARNING]
+> A custom frontend has full access to your T3 Code desktop app. It can read your conversations and projects, use your connected environments and run commands with your permissions. This one is experimental, and every update can change its code. The source is in this repository. Only install it if you trust the person behind it.
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. See [package managers, WSL and AppImage](./docs/user/install.md#desktop-app).
+You need the Nightly version of [T3 Code](https://t3.codes/download).
 
-### Command line
+1. Download the installer and read it.
 
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+   ```sh
+   curl -fsSL -o classic-update.sh https://mariasupersecretnewcustomfrontendt3codeexperiment.pages.dev/update.sh
+   less classic-update.sh
+   ```
 
-```bash
-curl -fsSL https://t3.codes/install.sh | sh
+2. Run it. It puts everything in `~/.local/share/classic-frontend`.
+
+   ```sh
+   bash classic-update.sh
+   ```
+
+3. In T3 Code, choose **View > Use Custom Frontend…**, paste `~/.local/share/classic-frontend` and choose **Trust and Use**. On Linux and Windows, Alt shows the menu.
+
+Or give your coding agent this. It asks you before it installs anything.
+
+```text
+Set this up for me: https://mariasupersecretnewcustomfrontendt3codeexperiment.pages.dev/llms.txt
 ```
 
-On Windows, in PowerShell:
+## Update
 
-```powershell
-irm https://t3.codes/install.ps1 | iex
+```sh
+bash ~/.local/share/classic-frontend/.classic/update.sh
 ```
 
-To try it once without an install, run `npx t3@latest`.
+Add `--install-schedule` to check at login and once a day, and `--remove-schedule` to stop. The app reloads by itself after an update.
 
-### Phone
+## Go back
 
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
+**View > Restore Bundled Frontend** brings T3 Code's own interface back, even if this one is stuck.
 
-### Sign in to an agent
+The update command above also takes `--rollback` for the previous version and `--uninstall` to remove everything.
 
-On the machine with your code, choose **Set up** on the Welcome page or open [Settings → Providers](./docs/user/install.md#providers). Sign in to one agent, open a folder and start a [new thread](./docs/user/thread-sidebar.md).
+## Platforms
 
-## Documentation
+| | |
+|---|---|
+| macOS | Supported |
+| Linux | Works. The installer can't read your T3 Code version, so check that you have the Nightly |
+| Windows | Untested. The installer may run in Git Bash, without the daily check |
 
-[All user guides](./docs/user/README.md#documentation-index) · [Permissions](./docs/user/permission-modes.md) · [Source control](./docs/user/source-control.md) · [Outside agents](./docs/user/outside-agents.md) · [FAQ](./docs/user/faq.md) · [Contributor docs](./docs/README.md#working-on-t3-code)
+## Source
 
-## Contributing
+`main` is the source of the latest published version, with T3 Code's full history underneath. refurnish lives in [`apps/web`](apps/web). The other folders are T3 Code, and their docs describe T3 Code.
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
+To build your own, install [Vite+](https://viteplus.dev/guide/), then:
 
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
+```sh
+git clone --filter=blob:none https://github.com/maria-rcks/refurnish.git
+cd refurnish
+vp install
+cd apps/web
+vp build
+```
+
+Choose **View > Use Custom Frontend…** in T3 Code and pick the `apps/web/dist` folder.
+
+If you publish your own version, give it its own name and logo. T3 Code's name and logo belong to T3 Tools, Inc. and are not covered by the MIT license. See the [trademark policy](TRADEMARK.md).
+
+## Report a problem
+
+[Report a bug](https://github.com/maria-rcks/refurnish/issues/new?template=bug.yml) or [share an idea](https://github.com/maria-rcks/refurnish/issues/new?template=idea.yml).
+
+If a bug is still there after **View > Restore Bundled Frontend**, it belongs to [T3 Code](https://github.com/pingdotgg/t3code/issues).
 
 ## License
 
-The source code in this repository is licensed under the [MIT License](./LICENSE).
-
-## Trademarks and forks
-
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
-
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+[MIT](LICENSE). [THIRD-PARTY.md](THIRD-PARTY.md) names what comes from others.

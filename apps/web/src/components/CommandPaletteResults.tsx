@@ -3,7 +3,7 @@ import { useLegendListRef } from "~/hooks/useLegendListRef";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "~/classicIcons";
 import { type ComponentProps, Fragment, memo, type RefObject, useState } from "react";
 import { T } from "gt-react";
 import { createStore, useStore } from "zustand";
@@ -291,7 +291,6 @@ function CommandPaletteResultContent({
       icon={item.icon}
       title={
         <>
-          {item.titleLeadingContent}
           {typeof title === "string" && item.titlePrefix ? (
             <PrefixedTitle prefix={item.titlePrefix} name={title.slice(item.titlePrefix.length)} />
           ) : (
@@ -304,7 +303,7 @@ function CommandPaletteResultContent({
           )}
           {inlineDescription ? (
             <span
-              className="min-w-0 max-w-[45%] shrink-0 truncate text-muted-foreground/70 text-xs"
+              className="min-w-0 shrink-[4] truncate text-muted-foreground/70 text-xs"
               dir={
                 typeof inlineDescription === "string" ? textDirection(inlineDescription) : undefined
               }

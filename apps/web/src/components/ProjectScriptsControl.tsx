@@ -11,7 +11,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
-import { ChevronDownIcon, DownloadIcon, PlusIcon, SettingsIcon, WrenchIcon } from "lucide-react";
+import { ChevronDownIcon, DownloadIcon, PlusIcon, SettingsIcon, WrenchIcon } from "~/classicIcons";
 import React, { useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 
@@ -263,7 +263,7 @@ export default function ProjectScriptsControl({
       {importMenuItems}
       <MenuItem onClick={openAddDialog}>
         <PlusIcon className="size-4" />
-        <MenuItemLabel>{isPanel ? gt`Add project script` : gt`Add action`}</MenuItemLabel>
+        <MenuItemLabel>{gt`Add action`}</MenuItemLabel>
       </MenuItem>
     </>
   );
@@ -427,21 +427,21 @@ export default function ProjectScriptsControl({
               part="row"
               panel={isPanel}
               className={isPanel ? undefined : "w-7 sm:w-6 @3xl/header-actions:w-auto!"}
-              aria-label={isPanel ? gt`Add project script` : gt`Add action`}
+              aria-label={gt`Add action`}
               data-toolbar-control=""
               onClick={openAddDialog}
             />
           }
-          label={isPanel ? gt`Add project script` : gt`Add action`}
+          label={gt`Add action`}
         >
-          <PlusIcon className="size-3.5" />
+          <PlusIcon className={isPanel ? "size-4" : "size-3.5"} />
           <span
             className={cn(
               "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
-              isPanel && cn("not-sr-only ml-0.5", THREAD_DETAILS_PANEL_LABEL_CLASS),
+              isPanel && cn("not-sr-only ml-0!", THREAD_DETAILS_PANEL_LABEL_CLASS),
             )}
           >
-            {isPanel ? gt`Add project script` : gt`Add action`}
+            {gt`Add action`}
           </span>
         </SharedTooltipTrigger>
       )}

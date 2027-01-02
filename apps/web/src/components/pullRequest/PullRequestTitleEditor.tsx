@@ -80,7 +80,7 @@ export function PullRequestTitleEditor({
         <SharedTooltipTrigger
           render={
             <h1
-              className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-base font-semibold leading-snug"
+              className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-title font-strong text-ink"
               dir={textDirection(detail.title)}
             >
               {detail.title}

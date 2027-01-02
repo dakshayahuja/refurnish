@@ -1,7 +1,7 @@
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import type { ProjectScript } from "@t3tools/contracts/project";
 import { T, useGT } from "gt-react";
-import { SettingsIcon } from "lucide-react";
+import { SettingsIcon } from "~/classicIcons";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { commandForProjectScript } from "../../projectScripts";
 import { textDirection } from "../../textDirection";
@@ -40,17 +40,17 @@ export function ProjectActionsList({
               {script.name}
             </span>
             {script.runOnWorktreeCreate ? (
-              <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground">
+              <span className="shrink-0 rounded-sm border border-(--calm-page-line) px-1.5 py-px text-2xs font-normal text-muted-foreground">
                 {gt({ context: "badge, action runs when a worktree is created" })`setup`}
               </span>
             ) : null}
             {script.runOnSettle ? (
-              <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground">
+              <span className="shrink-0 rounded-sm border border-(--calm-page-line) px-1.5 py-px text-2xs font-normal text-muted-foreground">
                 <T>on settle</T>
               </span>
             ) : null}
             {script.previewUrl ? (
-              <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground max-sm:hidden">
+              <span className="shrink-0 rounded-sm border border-(--calm-page-line) px-1.5 py-px text-2xs font-normal text-muted-foreground max-sm:hidden">
                 <T>preview · desktop only</T>
               </span>
             ) : null}

@@ -4,7 +4,7 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
-import { CalendarClockIcon, PencilIcon, PlayIcon, Settings2Icon } from "lucide-react";
+import { CalendarClockIcon, PencilIcon, PlayIcon, Settings2Icon } from "~/classicIcons";
 import { useState } from "react";
 import { textDirection } from "~/textDirection";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -156,7 +156,7 @@ export function ThreadAutomationsPanel(props: {
             <ThreadDetailsControl
               size="icon-xs"
               variant="ghost"
-              part="icon"
+              part="headingIcon"
               aria-label={gt`Manage scheduled tasks`}
               onClick={() =>
                 void navigate({

@@ -32,10 +32,12 @@ export const retainSettingsScope: SearchMiddleware<SettingsScopeSearch> = ({ sea
   return { ...previousScope, ...result };
 };
 
+/** Bare `/settings` is the settings list itself; links to a row find the page it is on. */
 export function redirectSettingsEntry({ location }: { location: ParsedLocation }) {
   const pathname = location.pathname.replace(/\/+$/, "");
-  if (pathname === "/settings") {
-    throw redirect({ to: "/settings/general", hash: true, replace: true });
+  // An anchor names a row, and rows are on pages: General first, then wherever the row moved.
+  if (pathname === "/settings" && location.hash !== "") {
+    throw redirect({ to: "/settings/general", search: true, hash: true, replace: true });
   }
   const moved = movedSettingsPath(pathname, location.hash);
   if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });

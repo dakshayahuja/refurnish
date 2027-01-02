@@ -226,7 +226,7 @@ export function SourceControlWritingSettingsSection() {
           >
             <SelectTrigger
               size="sm"
-              className="w-full sm:w-56"
+              className="w-full sm:w-45"
               aria-label={gt`Commit and pull request writing`}
             >
               <SelectValue>

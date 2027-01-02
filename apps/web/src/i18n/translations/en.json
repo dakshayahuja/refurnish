@@ -10615,7 +10615,6 @@
   "dc6f407ba5e69d41": "Model memory",
   "eeb001ea5e6cefc8": "Could not unload the model",
   "ab732b0fa2fbcd09": "Streaming transcription",
-  "79223fd2dc2e037f": "Transcribe while recording. Either way, the draft updates after you stop. Turn off to transcribe after stopping, which may help when transcription falls behind.",
   "8fa4062d32019264": "This model doesn’t support native streaming.",
   "4bf3d831ca39ec14": "Hardware",
   "35ed9ff75aeec07f": "Auto uses the environment’s GPU when it has one.",
@@ -12840,5 +12839,14 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Moved,", "other": ["Moved ", ["count"], ","] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Removed,", "other": ["Removed ", ["count"], ","] }]],
   "40bd74cc95beb06e": "Could not remove the thread from the captain",
-  "5aabe752b834d77e": "Could not move the thread to the captain"
+  "5aabe752b834d77e": "Could not move the thread to the captain",
+  "eb2f809e0c2899f4": ["Reasoning: ", ["detail"]],
+  "1a546c1fdcc2abe1": "Transcribe while recording for faster results and live words in the composer. Turn off to transcribe after stopping, which may help when transcription falls behind.",
+  "0cae4ab011c53fe4": "Show words in the composer as you speak. Off while Reduce Motion is enabled.",
+  "0cc53695bcff124c": "Show words in the composer as you speak with a streaming model.",
+  "3144dd9484d7bb4c": "Show words while dictating",
+  "14f4960f2f8c29d8": "Show words in the composer as you speak with a streaming model live transcript preview",
+  "cf13d3cec58613fb": "No project",
+  "264293d91243f251": ["Open in ", { "i": 1, "v": "v" }],
+  "d951cb8c12ccd52e": "Open in…"
 }

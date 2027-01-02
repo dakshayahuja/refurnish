@@ -1,7 +1,7 @@
 import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { useMessages } from "gt-react";
-import { ArrowUpCircleIcon, InfoIcon } from "lucide-react";
+import { ArrowUpCircleIcon, ChevronRightIcon, InfoIcon } from "~/classicIcons";
 
 import { cn } from "../../lib/utils";
 import {
@@ -10,16 +10,6 @@ import {
   ProviderTitleIcon,
 } from "./ProviderInstanceParts";
 
-/** A link can open a provider whose row is scrolled out of the list. Leaves the page where it is. */
-function scrollIntoList(row: HTMLElement | null) {
-  const list = row?.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
-  if (!row || !list) return;
-  const bounds = list.getBoundingClientRect();
-  const { left, right, top, bottom } = row.getBoundingClientRect();
-  if (left < bounds.left || right > bounds.right) list.scrollLeft += left - bounds.left - 24;
-  if (top < bounds.top || bottom > bounds.bottom) list.scrollTop += top - bounds.top - 24;
-}
-
 const DOT_CLASS_NAMES = {
   success: "bg-success",
   warning: "bg-warning",
@@ -27,14 +17,13 @@ const DOT_CLASS_NAMES = {
   muted: "bg-muted-foreground/50",
 } as const;
 
-/** A provider beside the open one: its version, and whether it is signed in and working. */
+/** A provider in the list, which opens as its own step: its version, and whether it works. */
 export function ProviderInstanceRow({
   instance,
   provider,
   badgeText,
   projectOverride,
   isUpdateDispatching,
-  selected,
   onSelect,
 }: {
   readonly instance: ProviderInstanceConfig;
@@ -42,7 +31,6 @@ export function ProviderInstanceRow({
   readonly badgeText: string | undefined;
   readonly projectOverride: Pick<ProjectOverrideControl, "effectiveEnabled" | "mixed"> | undefined;
   readonly isUpdateDispatching: boolean;
-  readonly selected: boolean;
   readonly onSelect: () => void;
 }) {
   const m = useMessages();
@@ -57,16 +45,9 @@ export function ProviderInstanceRow({
 
   return (
     <button
-      ref={selected ? scrollIntoList : undefined}
       type="button"
-      aria-current={selected ? "true" : undefined}
       onClick={onSelect}
-      className={cn(
-        "flex w-56 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @min-[48rem]/providers:w-full",
-        selected
-          ? "bg-foreground/[0.08] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
-          : "hover:bg-foreground/[0.04]",
-      )}
+      className="flex w-full cursor-pointer items-center gap-2 px-3 py-3 text-left outline-none transition-colors hover:bg-muted/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
     >
       {/* As wide as an icon with its initials badge, so every name starts at the same place. */}
       <span className={cn("flex w-8 shrink-0 justify-center", !enabled && "opacity-50")}>
@@ -118,6 +99,7 @@ export function ProviderInstanceRow({
           )}
         </span>
       </span>
+      <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
     </button>
   );
 }

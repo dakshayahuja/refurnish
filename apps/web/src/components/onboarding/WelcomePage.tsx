@@ -46,7 +46,7 @@ import {
   PlusIcon,
   SmartphoneIcon,
   TerminalIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { msg, T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 

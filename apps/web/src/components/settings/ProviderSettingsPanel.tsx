@@ -72,7 +72,7 @@ import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Result from "effect/Result";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { InfoIcon, PlusIcon } from "lucide-react";
+import { InfoIcon, PlusIcon } from "~/classicIcons";
 import { type ComponentProps, useContext, useRef, useState, type ReactNode } from "react";
 import { getMessages, plural, T, useGT, useMessages, Var } from "gt-react";
 
@@ -103,7 +103,6 @@ import { ProviderUpdatesAction, UncheckedProvidersNote } from "../ProviderUpdate
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
-import { ScrollArea } from "../ui/scroll-area";
 import {
   Empty,
   EmptyContent,
@@ -257,7 +256,7 @@ export function ProviderSettingsPanel({
   projectIds,
 }: {
   readonly environmentId: EnvironmentId;
-  /** The open provider, or undefined for the first one. */
+  /** The provider open as its own step, or undefined for the list. */
   readonly instanceId: ProviderInstanceId | undefined;
   readonly projectIds: readonly ProjectId[];
 }) {
@@ -271,12 +270,13 @@ export function ProviderSettingsPanel({
     if (router.state.location.pathname !== "/settings/providers") return;
     void navigate({
       search: (previous) => ({ ...previous, instanceId: next ?? undefined }),
-      replace: true,
-      resetScroll: false,
+      hash: "",
+      // A provider opens as a step over the list. A removed one leaves no step to go back to.
+      ...(next === null ? { replace: true } : { state: { settingsFromList: true } }),
     });
   };
   return (
-    <SettingsPageContainer key={environmentId} className="@container/providers">
+    <SettingsPageContainer key={environmentId} className="@container/providers gap-8">
       {environment ? (
         <AccessGatedProviderSettings
           environment={environment}
@@ -348,7 +348,7 @@ export function EnvironmentProviderSettings({
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  /** The open provider, or undefined for the first one. */
+  /** The provider open as its own step, or undefined for the list. */
   readonly openInstanceId?: ProviderInstanceId | undefined;
   readonly onOpenInstance: (instanceId: ProviderInstanceId | null) => void;
   readonly projectIds?: readonly ProjectId[];
@@ -527,10 +527,7 @@ export function EnvironmentProviderSettings({
   );
 
   const rows = deriveProviderInstanceRows(settings, serverProviders, openInstanceId);
-  // A provider that was asked for but is gone is not swapped for another account.
-  const openRow = rows.find(
-    (row) => openInstanceId === undefined || row.instanceId === openInstanceId,
-  );
+  const openRow = rows.find((row) => row.instanceId === openInstanceId);
 
   const updateInstance = useStableCallback(
     async (
@@ -669,7 +666,6 @@ export function EnvironmentProviderSettings({
             : undefined
         }
         isUpdateDispatching={updatingProviderInstanceIds.has(row.instanceId)}
-        selected={row.instanceId === openRow?.instanceId}
         onSelect={() => onOpenInstance(row.instanceId)}
       />
     );
@@ -724,6 +720,23 @@ export function EnvironmentProviderSettings({
     </Alert>
   ) : null;
 
+  if (openInstanceId !== undefined) {
+    return (
+      <>
+        {readOnlyNotice}
+        <div data-provider-detail className="space-y-6">
+          {openRow ? (
+            renderOpenProvider(openRow)
+          ) : (
+            <p className="px-3 py-6 text-sm text-muted-foreground sm:px-4">
+              {gt`This provider is no longer available on this device.`}
+            </p>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       {readOnlyNotice}
@@ -762,48 +775,16 @@ export function EnvironmentProviderSettings({
           </div>
         }
       >
-        <SettingsGroup
-          divided={false}
-          className="overflow-hidden @min-[48rem]/providers:grid @min-[48rem]/providers:h-[min(48rem,calc(100dvh-16.5rem))] @min-[48rem]/providers:min-h-[28rem] @min-[48rem]/providers:grid-cols-[15rem_minmax(0,1fr)]"
-        >
+        <SettingsGroup divided={false} className="overflow-hidden">
           {rows.length > 0 ? (
-            <div className="min-h-0 border-b border-border/60 @min-[48rem]/providers:border-r @min-[48rem]/providers:border-b-0">
-              <ScrollArea
-                scrollFade
-                chainVerticalScroll
-                hideScrollbars
-                persistentHorizontalScrollbar
-                radius="none"
-              >
-                <nav
-                  aria-label={gt`Providers`}
-                  className="flex w-max gap-0.5 p-1.5 @min-[48rem]/providers:w-full @min-[48rem]/providers:contain-inline-size @min-[48rem]/providers:flex-col"
-                >
-                  {rows.map(renderRow)}
-                </nav>
-              </ScrollArea>
-            </div>
-          ) : null}
-          <div data-provider-detail className="min-w-0 @min-[48rem]/providers:min-h-0">
-            {openRow ? (
-              <ScrollArea
-                key={openRow.instanceId}
-                scrollFade
-                chainVerticalScroll
-                className="@min-[48rem]/providers:h-full"
-              >
-                <div className="space-y-6 py-4">{renderOpenProvider(openRow)}</div>
-              </ScrollArea>
-            ) : (
-              <p className="px-3 py-6 text-sm text-muted-foreground sm:px-4">
-                {rows.length > 0 ? (
-                  gt`This provider is no longer available on this device.`
-                ) : (
-                  <T>No providers yet. Add one to start working with an agent.</T>
-                )}
-              </p>
-            )}
-          </div>
+            <nav aria-label={gt`Providers`} data-settings-divided="">
+              {rows.map(renderRow)}
+            </nav>
+          ) : (
+            <p className="px-3 py-6 text-sm text-muted-foreground sm:px-4">
+              <T>No providers yet. Add one to start working with an agent.</T>
+            </p>
+          )}
         </SettingsGroup>
       </SettingsSection>
 

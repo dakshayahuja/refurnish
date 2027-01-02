@@ -1,6 +1,6 @@
 import { shortHexColor, typedHexColor } from "@t3tools/client-runtime/hex-color";
 import { T, useGT } from "gt-react";
-import { PaletteIcon, XIcon } from "lucide-react";
+import { PaletteIcon, XIcon } from "~/classicIcons";
 import { useRef, useState, type PointerEvent } from "react";
 
 import { hexToHsv, hsvToHex, type HsvColor } from "../../lib/color";
@@ -191,7 +191,7 @@ function ProviderCustomColorPicker(props: {
           showAddButton={!normalized}
         />
         {normalized ? (
-          <div className="border-t border-border/60 p-1">
+          <div className="border-t border-(--calm-page-line) p-1">
             <PopoverClose
               render={
                 <Button

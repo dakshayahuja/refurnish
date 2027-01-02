@@ -30,6 +30,8 @@ import {
   restoreAttachmentOnlyBootstrapPrompt,
   stripAttachmentOnlyBootstrapPrompt,
 } from "@t3tools/shared/composerContextReferences";
+import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
+import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect, type RefObject } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
@@ -357,7 +359,19 @@ export function useQueuedRunEdit(input: {
     const message = serverProjection?.messages.find((message) => message.id === request.messageId);
     const context = message?.context;
     const referenced = new Set(collectInlineContextIds(sentText));
-    const hydrated = hydrateQueuedEditContext({ threadId: activeThreadId, sentText, context });
+    const loaded = hydrateQueuedEditContext({ threadId: activeThreadId, sentText, context });
+    // Older runs can still have inline attachment tokens. Keep their files in
+    // existingAttachments so editing the prompt cannot remove them.
+    let editableText = loaded.text;
+    for (const attachment of request.attachments) {
+      for (const id of attachmentContextIdsForRecord(context, attachment)) {
+        editableText = removeInlineContextReference(editableText, id).prompt;
+      }
+    }
+    const hydrated = {
+      ...loaded,
+      text: restoreTrailingTokenSpace(editableText, collectComposerPromptInlineTokens),
+    };
     const run = serverProjection?.runs.find((run) => run.id === request.runId);
     const followsThreadSelection = message?.followsThreadSelection === true;
     const originalModelSelection = followsThreadSelection

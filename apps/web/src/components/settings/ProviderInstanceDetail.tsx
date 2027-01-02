@@ -45,7 +45,7 @@ import {
   InfoIcon,
   LogInIcon,
   MoreVertical,
-} from "lucide-react";
+} from "~/classicIcons";
 import { type ReactNode, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -136,7 +136,7 @@ function ManualCommand({
     },
   });
   return (
-    <div className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-md border border-border/70 bg-background/60 py-0.5 pr-0.5 pl-2">
+    <div className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-md border border-(--calm-page-line) bg-background/60 py-0.5 pr-0.5 pl-2">
       <code dir="ltr" className="min-w-0 truncate font-mono text-xs text-foreground">
         {command}
       </code>
@@ -353,7 +353,7 @@ export function ProviderInstanceDetail({
         <ProviderTitleIcon instance={instance} badgeText={badgeText} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 dir="auto" className="truncate text-base font-semibold text-foreground">
+            <h2 dir="auto" className="truncate text-sm font-medium text-foreground/95">
               {name}
             </h2>
             {driverOption?.badgeLabel ? (
@@ -732,7 +732,7 @@ export function ProviderInstanceDetail({
                 id={`provider-instance-${instanceId}-display-name`}
                 aria-label={gt`Display name`}
                 size="sm"
-                className="min-w-0 flex-1 @min-[32rem]/settings-row:w-56"
+                className="min-w-0 flex-1 @min-[32rem]/settings-row:w-45"
                 value={instance.displayName ?? ""}
                 onCommit={(value) =>
                   nameSave.track(onUpdate(withProviderDisplayName(instance, value)))

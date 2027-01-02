@@ -219,6 +219,7 @@ vi.mock(import("~/state/vcs"), async (importOriginal) => {
 
 import { render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
+import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { vcsEnvironment } from "../../state/vcs";
 import { useThreadRepositoryPinsStore } from "../../threadRepositoryPinsStore";
@@ -408,7 +409,12 @@ function Panel({
           onAddProjectScript={scriptResult}
           onUpdateProjectScript={scriptResult}
           onDeleteProjectScript={scriptResult}
-          usage={{} as never}
+          usage={{
+            providerInstanceId: null,
+            model: null,
+            sources: [],
+            contextWindow: null,
+          }}
           taskList={null}
         />
       </ChatCanvasContext>
@@ -477,6 +483,16 @@ it("opens uncommitted changes from a pinned checkout under a plain folder", asyn
     workingTree: { insertions: 84, deletions: 2, files: ["viewer.c"] },
   });
   const repositoryPath = "/work/tracks";
+  // Git actions read the remote, and refurnish shows them by default.
+  const previousSettings = getClientSettings();
+  __setClientSettingsForTests({
+    ...previousSettings,
+    threadDetailsItems: {
+      ...previousSettings.threadDetailsItems,
+      gitActions: false,
+      repositories: true,
+    },
+  });
   const status = vi.mocked(vcsEnvironment.status).mockClear();
   state.trackedFolders = ["/work/main", repositoryPath];
   const pins = useThreadRepositoryPinsStore.getState();
@@ -495,6 +511,7 @@ it("opens uncommitted changes from a pinned checkout under a plain folder", asyn
     await changes.click();
     expect(fixture.openChanges).toHaveBeenCalledWith(repositoryPath, "unstaged");
   } finally {
+    __setClientSettingsForTests(previousSettings);
     pins.unpin(threadRef, repositoryPath);
   }
 });
@@ -613,8 +630,7 @@ it("gives screen readers the context row's details in its name, on an element wi
     />,
   );
 
-  const row = page.getByLabelText(/^Context: 9% used/);
   // NVDA browse mode ignores the name of an element without a role.
-  await expect.element(row).toHaveAttribute("role");
+  const row = page.getByRole("button", { name: /^Context: .*9% used/ });
   await expect.element(row).toHaveAccessibleName(/cached.*output.*compact/i);
 });

@@ -1,7 +1,7 @@
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { CheckIcon, StarIcon } from "lucide-react";
+import { CheckIcon, StarIcon } from "~/classicIcons";
 import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
@@ -12,6 +12,7 @@ import { textDirection } from "~/textDirection";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import type { UsageTone } from "./ThreadDetailsUsage.logic";
 
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
@@ -38,6 +39,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
   notice?: string | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
+  /** The account's tightest limit, such as "50%", with its spoken form and the panel's tone. */
+  limit?: string | null;
+  limitLabel?: string | null;
+  limitTone?: UsageTone;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
@@ -122,6 +127,21 @@ export const ModelListRow = memo(function ModelListRow(props: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {props.limit ? (
+          <span
+            className={cn(
+              "text-xs whitespace-nowrap tabular-nums",
+              props.limitTone === "error"
+                ? "text-error-foreground"
+                : props.limitTone === "warning"
+                  ? "text-warning-foreground"
+                  : "text-muted-foreground",
+            )}
+          >
+            <span aria-hidden>{props.limit}</span>
+            <span className="sr-only">, {props.limitLabel}</span>
+          </span>
+        ) : null}
         <SharedTooltipTrigger
           render={
             <Button

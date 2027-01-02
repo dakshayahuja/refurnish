@@ -14,7 +14,7 @@ import { createPortal } from "react-dom";
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon } from "~/classicIcons";
 import { Button } from "../ui/button";
 import {
   resolveTimelineMinimapHeightStyle,

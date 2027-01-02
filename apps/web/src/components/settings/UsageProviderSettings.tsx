@@ -7,7 +7,8 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { LinkIcon, NetworkIcon, PlusIcon } from "lucide-react";
+import { LinkIcon, PlusIcon } from "~/classicIcons";
+import { NetworkIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";

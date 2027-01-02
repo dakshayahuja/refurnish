@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { InfoIcon } from "lucide-react";
+import { InfoIcon } from "~/classicIcons";
 import {
   useEffect,
   useEffectEvent,
@@ -37,6 +37,21 @@ export interface ComposerBannerStackItem {
   readonly actions?: ReactNode;
   readonly dismissLabel?: string;
   readonly onDismiss?: () => void;
+  /** Something happening right now, such as a held send. */
+  readonly live?: boolean;
+  /** A control in place of the icon on the activity pill, such as read aloud's pause button. */
+  readonly leading?: ReactNode;
+  /** Names the notice as a group of controls, such as the read aloud controls. */
+  readonly toolbarLabel?: string;
+  /** Spoken politely when the notice appears, for a notice that was a toast. */
+  readonly announcement?: string;
+  /**
+   * A fact that needs nothing from you, such as a large paste. On the activity pill it rides
+   * along as a quiet suffix instead of taking the pill from what it shows.
+   */
+  readonly passive?: boolean;
+  /** Where the activity pill ranks this notice; see `composerPillFace`. Unset is "other". */
+  readonly pillSlot?: "update" | "held-send" | "read-aloud";
   /** For a card the user opened: Escape dismisses it before reaching window shortcuts such as Stop. */
   readonly closesOnEscape?: boolean;
 }
@@ -202,15 +217,11 @@ function bannerTakesEscape(banner: HTMLElement, event: KeyboardEvent): boolean {
   return !isEditableFocused(target) || target.closest('[data-testid="composer-editor"]') !== null;
 }
 
-function NoticeCard({
-  item,
-  detached = false,
-}: {
-  readonly item: ComposerBannerStackItem;
-  readonly detached?: boolean;
-}) {
-  const gt = useGT();
-  const rootRef = useRef<HTMLDivElement>(null);
+/** Lets Escape dismiss `item` while the returned ref's element shows it. */
+export function useBannerEscape<T extends HTMLElement>(
+  item: Pick<ComposerBannerStackItem, "closesOnEscape" | "onDismiss">,
+) {
+  const rootRef = useRef<T>(null);
   const closesOnEscape = item.closesOnEscape === true && item.onDismiss !== undefined;
   const dismissOnEscape = useEffectEvent((event: KeyboardEvent) => {
     const root = rootRef.current;
@@ -233,6 +244,18 @@ function NoticeCard({
     doc.addEventListener("keydown", onKeyDown);
     return () => doc.removeEventListener("keydown", onKeyDown);
   }, [closesOnEscape]);
+  return rootRef;
+}
+
+function NoticeCard({
+  item,
+  detached = false,
+}: {
+  readonly item: ComposerBannerStackItem;
+  readonly detached?: boolean;
+}) {
+  const gt = useGT();
+  const rootRef = useBannerEscape<HTMLDivElement>(item);
   return (
     <ComposerBanner.Root
       ref={rootRef}

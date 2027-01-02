@@ -30,6 +30,9 @@ import {
   sortPullRequestGroups,
   applyPullRequestOverrides,
   settlePullRequestOverrides,
+  pullRequestNeed,
+  pullRequestRepositoryName,
+  shapePullRequestGroups,
   isPullRequestSearchShortcut,
   withDiffStat,
 } from "./pullRequestList.logic";
@@ -737,6 +740,110 @@ describe("filter picker choices", () => {
   });
 });
 
+describe("the list's groups: what needs you, then the rest by role", () => {
+  const mine = { login: "bilal", name: null, avatarUrl: null };
+  const fix = entry({
+    number: 1,
+    author: mine,
+    reviewDecision: "changes-requested",
+    mergeability: "conflicting",
+    updatedAt: "2026-07-01T00:00:00Z",
+    createdAt: "2026-06-03T00:00:00Z",
+  });
+  const merge = entry({
+    number: 2,
+    author: mine,
+    reviewDecision: "approved",
+    checksState: "passing",
+    updatedAt: "2026-07-03T00:00:00Z",
+    createdAt: "2026-06-01T00:00:00Z",
+  });
+  const review = entry({
+    number: 3,
+    viewerReviewRequested: true,
+    updatedAt: "2026-07-04T00:00:00Z",
+    createdAt: "2026-06-04T00:00:00Z",
+  });
+  const waiting = entry({
+    number: 4,
+    author: mine,
+    checksState: "pending",
+    reviewDecision: "approved",
+    updatedAt: "2026-07-05T00:00:00Z",
+    createdAt: "2026-06-02T00:00:00Z",
+  });
+  const others = entry({
+    number: 5,
+    checksState: "failing",
+    mergeability: "conflicting",
+    updatedAt: "2026-07-06T00:00:00Z",
+    createdAt: "2026-06-05T00:00:00Z",
+  });
+  const rows = [fix, merge, review, waiting, others];
+  const shape = (sort: "ready" | "blocked" | "oldest", searchText = "") =>
+    shapePullRequestGroups(groupPullRequestsByInvolvement(rows, VIEWERS), {
+      sort,
+      searchText,
+      involvement: "all",
+      viewers: VIEWERS,
+    });
+
+  it("says why each one needs you, from the list row alone", () => {
+    expect(pullRequestNeed(fix, "bilal")).toEqual({
+      kind: "fix",
+      changesRequested: true,
+      conflicting: true,
+      checksFailing: false,
+    });
+    expect(pullRequestNeed(merge, "bilal")).toEqual({ kind: "merge" });
+    expect(pullRequestNeed(review, "bilal")).toEqual({ kind: "review" });
+    // Approved but still checking waits on the checks, not on you.
+    expect(pullRequestNeed(waiting, "bilal")).toBeNull();
+    // Someone else's conflicts and failing checks are theirs to fix.
+    expect(pullRequestNeed(others, "bilal")).toBeNull();
+    expect(pullRequestNeed({ ...merge, state: "merged" }, "bilal")).toBeNull();
+    expect(pullRequestNeed({ ...review, isDraft: true }, "bilal")).toBeNull();
+  });
+
+  it("lists fixes, merges and reviews under Needs you, and the rest by role after them", () => {
+    const groups = shape("ready");
+    expect(groups.map((group) => [group.key, group.entries.map((row) => row.number)])).toEqual([
+      ["needs", [1, 2, 3]],
+      ["authored", [4]],
+      ["others", [5]],
+    ]);
+  });
+
+  it("names the rest after its role when the list is narrowed to one", () => {
+    const mineOnly = [fix, waiting];
+    const groups = shapePullRequestGroups([{ key: "others", label: "", entries: mineOnly }], {
+      sort: "ready",
+      searchText: "",
+      involvement: "authored",
+      viewers: VIEWERS,
+    });
+    expect(
+      groups.map((group) => [group.key, group.label, group.entries.map((row) => row.number)]),
+    ).toEqual([
+      ["needs", "Needs you", [1]],
+      ["authored", "Authored", [4]],
+    ]);
+  });
+
+  it("keeps the role groups for text matches and blocked on me, which rank within them", () => {
+    const keys = ["authored", "reviewRequested", "others"];
+    expect(shape("ready", "fix").map((group) => group.key)).toEqual(keys);
+    expect(shape("blocked").map((group) => group.key)).toEqual(keys);
+  });
+
+  it("yields to any other sort with one flat list in that sort's order", () => {
+    const groups = shape("oldest");
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.label).toBe("");
+    expect(groups[0]!.entries.map((row) => row.number)).toEqual([2, 4, 1, 3, 5]);
+  });
+});
+
 describe("isPullRequestSearchShortcut", () => {
   const plain = { key: "f", code: "KeyF", shiftKey: false, altKey: false };
   it.each([
@@ -749,5 +856,19 @@ describe("isPullRequestSearchShortcut", () => {
     ],
   ] as const)("%s", (_, event, expected) => {
     expect(isPullRequestSearchShortcut(event)).toBe(expected);
+  });
+});
+
+describe("pullRequestRepositoryName", () => {
+  it("takes the capitalization from the pull request's URL", () => {
+    const name = (repository: string, url: string) =>
+      pullRequestRepositoryName({ repository, url });
+    expect(name("tayvarn/monorepo", "https://github.com/Tayvarn/monorepo/pull/214")).toBe(
+      "Tayvarn/monorepo",
+    );
+    expect(name("group/sub/app", "https://gitlab.com/Group/Sub/app/-/merge_requests/1")).toBe(
+      "Group/Sub/app",
+    );
+    expect(name("owner/repo", "https://example.com/changes/1")).toBe("owner/repo");
   });
 });

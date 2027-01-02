@@ -166,14 +166,16 @@ it("keeps a held side popup in place when its trigger moves as the pointer enter
     <SharedTooltipProvider>
       <div className="group flex w-64 justify-end p-2">
         {/* Like a sidebar row whose hover actions push its badge aside, then hide when the row loses hover.
-            The badge moves less than half its width, so the pointer stays on it and off the popup. */}
+            The badge moves less than half its width, so the pointer stays on it and off the popup.
+            Not group-hover: its (hover: hover) query stays false for the rest of the browser page once
+            a file has used touch emulation, as Sidebar.search's touch target test does. */}
         <SharedTooltipTrigger
           label="Linked pull request"
           side="right"
           align="start"
           sideOffset={0}
           holdPositionOnExit
-          render={<button type="button" className="w-24 group-hover:mr-8" />}
+          render={<button type="button" className="w-24 [.group:hover_&]:mr-8" />}
         >
           Badge
         </SharedTooltipTrigger>

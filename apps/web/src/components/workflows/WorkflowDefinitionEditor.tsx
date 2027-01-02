@@ -10,7 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { useBlocker } from "@tanstack/react-router";
 import { getMessages, T, useGT, Var } from "gt-react";
-import { FileCode2Icon, PlusIcon } from "lucide-react";
+import { FileCode2Icon, PlusIcon } from "~/classicIcons";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -426,7 +426,10 @@ export default function WorkflowDefinitionEditor({
   const removeFile = async (target: string) => {
     const confirmed = await (requestConfirmDialog(
       gt`Delete ${{ file: target }}? The workflows it defines can no longer be started.`,
-      { variant: "destructive" },
+      {
+        variant: "destructive",
+        confirmLabel: gt({ context: "verb, delete the workflow file" })`Delete`,
+      },
     ) ?? Promise.resolve(false));
     if (!confirmed) return false;
     const result = await remove({ environmentId, input: { name: target } });

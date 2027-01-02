@@ -10,7 +10,7 @@ import {
   projectAccountChoice,
   ruledForge,
 } from "@t3tools/client-runtime/source-control-accounts";
-import { BookMarkedIcon, EyeIcon, EyeOffIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react";
+import { BookMarkedIcon, EyeIcon, EyeOffIcon, PlusIcon, UsersIcon, XIcon } from "~/classicIcons";
 import { type ReactNode, useState } from "react";
 import { T, useGT, Var } from "gt-react";
 

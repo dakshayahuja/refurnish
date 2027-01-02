@@ -1,7 +1,7 @@
 import { parseUrl } from "@t3tools/shared/url";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { PlayIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
+import { PlayIcon, RotateCwIcon, TriangleAlertIcon } from "~/classicIcons";
 import { useGT } from "gt-react";
 import { useState, type CSSProperties } from "react";
 

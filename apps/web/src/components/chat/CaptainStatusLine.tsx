@@ -1,6 +1,6 @@
 import { captainStatusText, type CaptainStatus } from "@t3tools/client-runtime/state/captain";
 import { T, useMessages } from "gt-react";
-import { CircleDashedIcon, CircleHelpIcon } from "lucide-react";
+import { CircleDashedIcon, CircleHelpIcon } from "~/classicIcons";
 
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { InlineButton } from "../ui/button";

@@ -1,5 +1,5 @@
 import { T, useGT, useMessages, select } from "gt-react";
-import { BookmarkIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import { BookmarkIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "~/classicIcons";
 import { useId, useState } from "react";
 import type * as Schema from "effect/Schema";
 import {
@@ -149,7 +149,10 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
       <Menu>
         <SharedTooltipTrigger
           render={
-            <MenuTrigger render={<Button variant="outline" />} aria-label={savedViewsLabel} />
+            <MenuTrigger
+              render={<Button variant="ghost-muted" size="sm" />}
+              aria-label={savedViewsLabel}
+            />
           }
           label={
             selectedView ? (

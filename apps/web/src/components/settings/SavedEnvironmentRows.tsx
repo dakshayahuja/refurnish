@@ -9,7 +9,7 @@ import {
   PinIcon,
   PinOffIcon,
   RouteIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { AuthRelayWriteScope } from "@t3tools/contracts/auth";
@@ -401,7 +401,7 @@ export function SavedBackendListRow({
           {permissionsOpen && (
             <div
               id={`remote-permissions-${environmentId}`}
-              className="mt-2 border-t border-border/50"
+              className="mt-2 border-t border-(--calm-page-line)"
             >
               <SessionPermissions
                 environmentId={environmentId}

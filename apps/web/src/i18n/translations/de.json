@@ -11393,7 +11393,6 @@
   "dc6f407ba5e69d41": "Modell im Speicher",
   "eeb001ea5e6cefc8": "Das Modell konnte nicht entladen werden",
   "ab732b0fa2fbcd09": "Streaming-Transkription",
-  "79223fd2dc2e037f": "Während der Aufnahme transkribieren. Der Entwurf wird in beiden Fällen erst nach dem Stoppen aktualisiert. Ausschalten, um nach dem Stoppen zu transkribieren; das kann helfen, wenn die Transkription hinterherhinkt.",
   "8fa4062d32019264": "Dieses Modell unterstützt kein natives Streaming.",
   "4bf3d831ca39ec14": "Hardware",
   "35ed9ff75aeec07f": "„Automatisch“ verwendet die GPU der Umgebung, sofern vorhanden.",
@@ -13636,5 +13635,14 @@
   "d5bca7e6f5971a0d": [["count", "plural", { "=1": "Übergeben,", "other": [["count"], " übergeben,"] }]],
   "7c25781fb54f6d63": [["count", "plural", { "=1": "Zurückgenommen,", "other": [["count"], " zurückgenommen,"] }]],
   "40bd74cc95beb06e": "Der Thread konnte nicht vom Captain zurückgenommen werden",
-  "5aabe752b834d77e": "Der Thread konnte nicht an den Captain übergeben werden"
+  "5aabe752b834d77e": "Der Thread konnte nicht an den Captain übergeben werden",
+  "eb2f809e0c2899f4": ["Denken: ", ["detail"]],
+  "1a546c1fdcc2abe1": "Während der Aufnahme transkribieren – für schnellere Ergebnisse und Live-Wörter im Eingabefeld. Deaktivieren, um erst nach dem Stoppen zu transkribieren, falls die Transkription hinterherhinkt.",
+  "0cae4ab011c53fe4": "Wörter während des Sprechens im Eingabefeld anzeigen. Aus, solange „Bewegung reduzieren“ aktiviert ist.",
+  "0cc53695bcff124c": "Wörter während des Sprechens mit einem Streaming-Modell im Eingabefeld anzeigen.",
+  "3144dd9484d7bb4c": "Wörter beim Diktieren anzeigen",
+  "14f4960f2f8c29d8": "Wörter während des Sprechens mit einem Streaming-Modell Live-Transkript Vorschau Eingabefeld",
+  "cf13d3cec58613fb": "Kein Projekt",
+  "264293d91243f251": ["In ", { "i": 1, "v": "v" }, " öffnen"],
+  "d951cb8c12ccd52e": "Öffnen in…"
 }

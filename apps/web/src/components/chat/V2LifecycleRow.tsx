@@ -40,14 +40,15 @@ import {
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
 import type { ThreadId, EnvironmentId, NodeId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
-import type {
-  OrchestrationV2ModelSwitch,
-  OrchestrationV2Notification,
-  OrchestrationV2ThreadReference,
-  OrchestrationV2TurnItem,
-  OrchestrationV2RemoteTaskChild,
-  OrchestrationV2Subagent,
+import {
+  isOrchestrationV2WorkActive,
+  RUN_STOPPED_BY_USER_REASON,
+  type OrchestrationV2ModelSwitch,
+  type OrchestrationV2Notification,
+  type OrchestrationV2ThreadReference,
+  type OrchestrationV2TurnItem,
+  type OrchestrationV2RemoteTaskChild,
+  type OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -62,7 +63,7 @@ import {
   EraserIcon,
   GitForkIcon,
   MessageSquareIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -119,8 +120,10 @@ export function V2LifecycleRow(props: {
         }
         label={
           <span className="wrap-anywhere">
-            {gt`Run interrupted`}
-            {reason ? <span className="whitespace-pre-wrap opacity-70"> {reason}</span> : null}
+            {item.message === RUN_STOPPED_BY_USER_REASON ? reason : gt`Run interrupted`}
+            {reason && item.message !== RUN_STOPPED_BY_USER_REASON ? (
+              <span className="whitespace-pre-wrap opacity-70"> {reason}</span>
+            ) : null}
             {props.stoppedBy ? (
               <>
                 {" "}
@@ -705,7 +708,7 @@ function SubagentTimelineLink(props: {
     label: (
       <span className="flex min-w-0 items-baseline gap-2">
         <span
-          className="min-w-0 truncate font-medium text-foreground"
+          className="min-w-0 truncate font-medium text-foreground/85"
           dir={textDirection(props.title)}
         >
           {props.title}

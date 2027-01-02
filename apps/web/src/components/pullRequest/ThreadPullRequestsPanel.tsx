@@ -29,7 +29,7 @@ import {
   LinkIcon,
   MoreHorizontalIcon,
   PlusIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { LegendList } from "@legendapp/list/react";
 import { msg, T, useGT, useMessages, Var, select, plural, part, type Msg } from "gt-react";
 import { memo, useState } from "react";
@@ -80,7 +80,11 @@ import {
   pullRequestChecksStatePresentation,
 } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
-import { linkedPullRequestRowDetails, pullRequestQuickActions } from "./pullRequestList.logic";
+import {
+  linkedPullRequestRowDetails,
+  pullRequestQuickActions,
+  pullRequestRepositoryName,
+} from "./pullRequestList.logic";
 import {
   PullRequestSpeedActions,
   PullRequestSpeedModeContext,
@@ -171,6 +175,7 @@ function LinkRowImpl({
     restoreDetail: true,
   });
   const status = summary ?? snapshot;
+  const repository = pullRequestRepositoryName(link);
   const isDraft = status?.isDraft ?? snapshot?.isDraft ?? false;
   const open = status === null || status.state === "open";
   const { checksState, reviewDecision, additions, deletions, author, updatedAt } =
@@ -269,7 +274,7 @@ function LinkRowImpl({
               }
               label={
                 <span className="flex flex-col gap-0.5">
-                  <span>{link.repository}</span>
+                  <span>{repository}</span>
                   <span>{resolve(SOURCE_LABELS[link.source])}</span>
                   <span>
                     <T context="followed by a relative time such as 5m ago or just now">
@@ -282,11 +287,11 @@ function LinkRowImpl({
                 </span>
               }
             >
-              {showRepository ? null : <span className="sr-only">{`${link.repository} `}</span>}
+              {showRepository ? null : <span className="sr-only">{`${repository} `}</span>}
               {`#${link.number}`}
             </SharedTooltipTrigger>
           }
-          title={status?.title ?? link.repository}
+          title={status?.title ?? repository}
           signals={
             open ? (
               <>
@@ -378,20 +383,16 @@ function LinkRowImpl({
                   {showRepository ? (
                     <SharedTooltipTrigger
                       render={<span className="flex min-w-0 max-w-32 font-mono" />}
-                      label={link.repository}
+                      label={repository}
                     >
-                      <MiddleTruncate
-                        value={link.repository}
-                        showTitle={false}
-                        variant="cap-aligned"
-                      />
+                      <MiddleTruncate value={repository} showTitle={false} variant="cap-aligned" />
                     </SharedTooltipTrigger>
                   ) : null}
                   <PullRequestRowBranches head={status.headBranch} base={status.baseBranch} />
                 </>
               ) : (
                 <span className="truncate font-mono">
-                  {link.host}/{link.repository}
+                  {link.host}/{repository}
                 </span>
               )}
             </>
@@ -690,9 +691,9 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
       <PullRequestCompactFilterMenu
         label={gt`Sort pull requests`}
         triggerIcon={<ArrowDownUpIcon aria-hidden className="size-3.5" />}
-        triggerLabel={gt({ context: "verb, sort a list" })`Sort`}
-        outlined
+        toolbar
         small
+        iconOnly="trigger"
         value={sort}
         options={resolveFilterOptions(LINKED_SORT_OPTIONS, resolve)}
         onChange={setSort}
@@ -745,36 +746,18 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
                   />
                 </section>
                 {linkCount > 0 ? (
-                  <div
-                    className={cn(
-                      "mt-2 flex min-w-0 items-center gap-2 border-t border-border/60 pr-1 pb-1 pl-3",
-                      sortMenu === null ? "pt-2" : "pt-1",
-                    )}
-                  >
-                    <h2 className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-xs font-medium text-muted-foreground">
-                      <span className="shrink-0">
-                        <T>Pull requests</T>
-                      </span>
-                      {sharedRepositoryLabel}
-                    </h2>
-                    {sortMenu}
-                  </div>
-                ) : null}
-              </>
-            ) : sharedRepositoryLabel !== null || sortMenu !== null ? (
-              <div
-                className={cn(
-                  "flex min-w-0 items-center justify-end gap-2 pr-1 pl-2",
-                  sortMenu === null ? "pt-0.5 pb-1" : "pb-0.5",
-                )}
-              >
-                {sharedRepositoryLabel !== null ? (
-                  <h2 className="flex min-w-0 flex-1 text-xs text-muted-foreground">
+                  <h2 className="mt-2 flex min-w-0 items-baseline justify-between gap-3 border-t border-border/60 pt-2 pr-1 pb-1 pl-2 text-xs font-medium text-muted-foreground">
+                    <span className="shrink-0">
+                      <T>Pull requests</T>
+                    </span>
                     {sharedRepositoryLabel}
                   </h2>
                 ) : null}
-                {sortMenu}
-              </div>
+              </>
+            ) : sharedRepositoryLabel !== null ? (
+              <h2 className="flex min-w-0 pt-0.5 pr-1 pb-1 pl-2 text-xs text-muted-foreground">
+                {sharedRepositoryLabel}
+              </h2>
             ) : null
           }
           renderItem={({ item: line }) => (
@@ -795,7 +778,7 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
           drawDistance={440}
           className="min-h-0 flex-1 overscroll-contain p-1.5"
         />
-        <footer className="flex items-center justify-between border-t border-border/60 px-2 py-1.5 text-2xs text-muted-foreground">
+        <footer className="flex items-center justify-between gap-2 border-t border-border/60 px-2 py-1.5 text-2xs text-muted-foreground">
           <span className="flex min-w-0 flex-wrap gap-x-2">
             {linkCount > 0 ? (
               <>
@@ -830,10 +813,13 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
               </span>
             ) : null}
           </span>
-          <Button size="xs" variant="ghost" onClick={openLinkDialog}>
-            <PlusIcon className="size-3.5" />
-            <T context="verb, button">Link pull request</T>
-          </Button>
+          <span className="flex shrink-0 items-center gap-0.5">
+            {sortMenu}
+            <Button size="xs" variant="ghost" onClick={openLinkDialog}>
+              <PlusIcon className="size-3.5" />
+              <T context="verb, button">Link pull request</T>
+            </Button>
+          </span>
         </footer>
       </div>
     </PullRequestSpeedModeContext>

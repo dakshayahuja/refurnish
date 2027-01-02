@@ -79,15 +79,19 @@ function createSettingsRouter(initialEntry = "/settings/general") {
 }
 
 describe("settings scope navigation", () => {
-  it.each([
-    ["/settings", "/settings/general"],
-    ["/settings/", "/settings/general"],
-    ["/settings/integrations/", "/settings/browser"],
-  ])("redirects %s to %s", (pathname, to) => {
+  it.each([["/settings/integrations/", "/settings/browser"]])(
+    "redirects %s to %s",
+    (pathname, to) => {
+      const location = { pathname, hash: "" } as ParsedLocation;
+      expect(() => redirectSettingsEntry({ location })).toThrow(
+        expect.objectContaining({ options: expect.objectContaining({ to }) }),
+      );
+    },
+  );
+
+  it.each(["/settings", "/settings/"])("keeps %s as the settings list", (pathname) => {
     const location = { pathname, hash: "" } as ParsedLocation;
-    expect(() => redirectSettingsEntry({ location })).toThrow(
-      expect.objectContaining({ options: expect.objectContaining({ to }) }),
-    );
+    expect(() => redirectSettingsEntry({ location })).not.toThrow();
   });
 
   it("sends a root settings link to the page that holds its anchor", async () => {

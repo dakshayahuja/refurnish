@@ -2,7 +2,7 @@ import { DeviceHostUpdates } from "./DeviceHostUpdates";
 import type { DevicePlatform, DeviceSummary } from "@t3tools/contracts/device";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { groupDevices } from "@t3tools/client-runtime/state/device";
-import { ArrowUpRight, CircleAlert, Play, Smartphone, Square, X } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Play, Smartphone, Square, X } from "~/classicIcons";
 import { useAtomMount } from "@effect/atom-react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useState } from "react";

@@ -18,7 +18,7 @@ import {
   FileDiffIcon,
   GitBranchIcon,
   TriangleAlertIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 
@@ -409,31 +409,34 @@ export function ThreadDetailsPrRow({
                     </div>
                   </div>
                 ) : null}
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileDiffIcon className="size-3 shrink-0 stroke-muted-foreground" />
-                  <div className="min-w-0 flex items-baseline gap-1 truncate text-foreground/75">
-                    {gt`${plural(
-                      { count: detail.changedFiles },
-                      {
-                        one: gtPart`${{ formatted: formatCount(detail.changedFiles) }} file`,
-                        other: gtPart`${{ formatted: formatCount(detail.changedFiles) }} files`,
-                      },
-                    )}`}
+                <div className="flex min-w-0 items-start gap-2">
+                  <FileDiffIcon className="mt-0.5 size-3 shrink-0 stroke-muted-foreground" />
+                  <div className="grid min-w-0 grid-cols-[auto_auto_auto] items-baseline gap-x-4 gap-y-1 font-mono text-foreground/75 tabular-nums">
+                    <span className="truncate font-sans">
+                      {gt`${plural(
+                        { count: detail.changedFiles },
+                        {
+                          one: gtPart`${{ formatted: formatCount(detail.changedFiles) }} file`,
+                          other: gtPart`${{ formatted: formatCount(detail.changedFiles) }} files`,
+                        },
+                      )}`}
+                    </span>
                     <PullRequestDiffStat
+                      className="contents text-right"
                       formatCount={formatCount}
                       additions={detail.additions}
                       deletions={detail.deletions}
                     />
+                    {reference !== null && (detail.additions > 0 || detail.deletions > 0) ? (
+                      <PullRequestChangeBreakdownRows
+                        formatCount={formatCount}
+                        environmentId={environmentId}
+                        reference={reference}
+                        className="col-span-full grid-cols-subgrid py-0"
+                      />
+                    ) : null}
                   </div>
                 </div>
-                {reference !== null && (detail.additions > 0 || detail.deletions > 0) ? (
-                  <PullRequestChangeBreakdownRows
-                    formatCount={formatCount}
-                    environmentId={environmentId}
-                    reference={reference}
-                    className="pl-5 text-foreground/75"
-                  />
-                ) : null}
               </div>
             </div>
           ),
@@ -559,8 +562,8 @@ export function ThreadDetailsPrRow({
       </SharedTooltipTrigger>
     ) : null;
 
-  // The title row wraps to two lines; a conventional-commit prefix eats most of one line.
-  const openRow = (text: string, part: "row" | "primary", wrap = false) => (
+  const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
+  const openRow = (text: string, part: "row" | "primary" | "heading" | "headingInRow") => (
     <SharedTooltipTrigger
       {...rowTooltip}
       render={
@@ -568,7 +571,8 @@ export function ThreadDetailsPrRow({
           type="button"
           variant="ghost"
           size="sm"
-          part={wrap ? "title" : part}
+          part={part}
+          data-pr-heading={part === "headingInRow" ? "" : undefined}
           aria-label={openAriaLabel}
           onPointerEnter={preloadPullRequestDetailPanel}
           onFocus={preloadPullRequestDetailPanel}
@@ -578,46 +582,51 @@ export function ThreadDetailsPrRow({
       }
     >
       {icon}
-      <span
-        className={cn(
-          "min-w-0 flex-1 text-left",
-          wrap
-            ? "line-clamp-2 wrap-anywhere whitespace-normal leading-4.5"
-            : cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
-        )}
-        dir={wrap ? textDirection(text) : undefined}
-      >
-        {text}
-      </span>
+      {part === "heading" || part === "headingInRow" ? (
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="shrink-0 tabular-nums">#{number}</span>
+          <span className="truncate" dir={textDirection(text)}>
+            {text}
+          </span>
+        </span>
+      ) : (
+        <span className={cn("min-w-0 flex-1 truncate text-left", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+          {text}
+        </span>
+      )}
     </SharedTooltipTrigger>
   );
-
-  const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
 
   return (
     <>
       {detail !== null && (showChecks || trailingAction !== null || watching) ? (
-        <div className="pb-1.5">
-          {openRow(detail.title, "row", true)}
-          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground pointer-coarse:h-8">
-            <span aria-hidden className="me-1 shrink-0 tabular-nums">
-              #{number}
-            </span>
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-center justify-end gap-x-2 pe-1",
+            // On one line the highlight covers the whole row, with the action inside it.
+            showChecks
+              ? "min-h-9"
+              : "min-h-8 rounded-lg has-[[data-pr-heading]:hover]:bg-black/[0.035] dark:has-[[data-pr-heading]:hover]:bg-white/[0.08]",
+          )}
+        >
+          <div className={cn("flex min-w-0 flex-col", showChecks ? "flex-1" : "grow basis-36")}>
+            {openRow(detail.title, showChecks ? "heading" : "headingInRow")}
             {showChecks && checksRollup !== null ? (
               <PullRequestChecksPopover
                 checksState={checksRollup}
                 checks={detail.checks}
-                variant="count"
-                render={
-                  <ThreadDetailsControl
-                    part="checks"
-                    tone={checksRollup === "failing" ? "destructive" : "default"}
-                  />
-                }
+                variant="summary"
+                render={<ThreadDetailsControl part="checks" />}
               />
             ) : null}
+          </div>
+          <div
+            className={cn(
+              "flex items-center gap-2 empty:hidden",
+              showChecks && "h-5 self-start pointer-coarse:h-8",
+            )}
+          >
             {watchControl("icon")}
-            <span className="flex-1" />
             {trailingAction ? (
               <SharedTooltipTrigger
                 render={
@@ -627,6 +636,7 @@ export function ThreadDetailsPrRow({
                     size="sm"
                     part="meta"
                     tone={trailingAction.destructive ? "destructive" : "primary"}
+                    className={showChecks ? undefined : "h-6"}
                     disabled={actionPending || handoff !== null}
                     aria-disabled={mergeBlockedReason !== null || undefined}
                     aria-description={mergeBlockedReason ?? undefined}

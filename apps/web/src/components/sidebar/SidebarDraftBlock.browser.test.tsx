@@ -7,7 +7,6 @@ import { act, render } from "../../../test/render";
 import { formatAssistantCitationForComposer } from "../../composer-logic";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { SidebarDraftBlock, useSidebarDrafts } from "./SidebarDraftBlock";
-import { DEFAULT_SIDEBAR_ROW_LAYOUT } from "./sidebarRowLayout";
 
 const NO_TERMINAL_LABELS: ReadonlyMap<string, string> = new Map();
 
@@ -27,9 +26,10 @@ function DraftBlock(props: {
       terminalLabels={terminalLabels}
       jumpLabelByDraftId={null}
       projectByKey={new Map()}
+      projectIconFallbacksByKey={new Map()}
       projectDisplayNameByKey={props.projectDisplayNameByKey ?? new Map()}
+      remoteMachineLabelById={new Map()}
       routeDraftId={routeDraftId}
-      layout={DEFAULT_SIDEBAR_ROW_LAYOUT}
       onNavigateToDraft={vi.fn()}
       onDraftContextMenu={vi.fn()}
       onFileDropDraft={props.onFileDropDraft ?? vi.fn()}
@@ -105,7 +105,7 @@ it("keeps draft previews current through edits, promotion and removal", async ()
   await expect.element(row).not.toBeInTheDocument();
 });
 
-it("lays a right-to-left project name out right to left above the draft preview", async () => {
+it("lays a right-to-left project name out right to left below the draft preview", async () => {
   const initial = useComposerDraftStore.getState();
   using _store = {
     [Symbol.dispose]: () => useComposerDraftStore.setState(initial, true),
@@ -135,6 +135,10 @@ it("lays a right-to-left project name out right to left above the draft preview"
   });
 
   await expect.element(screen.getByText(projectName)).toHaveAttribute("dir", "rtl");
+  const row = screen.getByTestId("sidebar-draft-row");
+  await expect.element(row).toHaveAttribute("data-row-style", "inbox");
+  expect(row.element().textContent).toMatch(/^Plan the launch.*Draft.*مشروع الموقع الجديد/);
+  await expect.element(screen.getByRole("button", { name: "Discard draft" })).toBeInTheDocument();
 });
 
 it("does not re-render while typing in the open draft", async () => {

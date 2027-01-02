@@ -24,7 +24,7 @@ import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon } from "~/classicIcons";
 import { getMessages, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -241,7 +241,10 @@ function LinkedEnvironmentRow({
               }
               pingClassName={null}
             />
-            <h3 className="text-sm font-medium text-foreground" dir={textDirection(link.label)}>
+            <h3
+              className="text-inbox-title font-medium text-foreground"
+              dir={textDirection(link.label)}
+            >
               {link.label}
             </h3>
           </div>

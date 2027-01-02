@@ -10,7 +10,7 @@ import {
   EyeIcon,
   FileTextIcon,
   PackageOpenIcon,
-} from "lucide-react";
+} from "~/classicIcons";
 import { useImperativeHandle, useState, type Ref } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";

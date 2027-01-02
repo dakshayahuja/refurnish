@@ -12,7 +12,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { WifiOffIcon } from "lucide-react";
+import { WifiOffIcon } from "~/classicIcons";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
 import { retryClerkLoad } from "../clerk/clerkLoadFailure";
@@ -61,6 +61,15 @@ interface SystemComposerBannersInput {
   readonly hasMultipleRegisteredEnvironments: boolean;
   readonly automaticEnvironment: boolean;
   readonly autoUpdateEnvironments: ReadonlyArray<EnvironmentPresentation>;
+  readonly threadKey: string;
+  /** The open thread is catching up with its server. */
+  readonly threadSyncing: boolean;
+}
+
+const UNAVAILABLE_NOTICE_ID = "environment-unavailable:";
+
+export function isEnvironmentUnavailableNotice(item: ComposerBannerStackItem): boolean {
+  return item.id.startsWith(UNAVAILABLE_NOTICE_ID);
 }
 
 /**
@@ -77,6 +86,8 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     hasMultipleRegisteredEnvironments,
     automaticEnvironment,
     autoUpdateEnvironments,
+    threadKey,
+    threadSyncing,
   } = input;
   const gt = useGT();
   const messages = useMessages();
@@ -178,10 +189,36 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const serverUpdateFailureDismissed =
     serverUpdateState === dismissedServerUpdateState ||
     isServerUpdateFailureDismissed(serverUpdateState);
+  const updateRunning = serverUpdateState.status === "running";
+  const unavailableConnection = activeEnvironmentUnavailableState?.connection ?? null;
+  const environmentReconnecting =
+    unavailableConnection !== null &&
+    (unavailableConnection.phase === "connecting" ||
+      unavailableConnection.phase === "reconnecting");
+  const awaitingApproval = unavailableConnection?.awaitingApproval === true;
+  const showUnavailable =
+    unavailableConnection !== null &&
+    !(
+      environmentReconnecting &&
+      !awaitingApproval &&
+      (updateRunning || !reconnectWarningGraceElapsed)
+    );
+  // Once shown, the notice stays until the thread has caught up, so one pill covers the whole
+  // reconnect. A server update has a notice of its own.
+  const [heldKey, setHeldKey] = useState<string | null>(null);
+  const noticeKey = activeEnvironment
+    ? `${activeEnvironment.environmentId}\u0000${threadKey}`
+    : null;
+  const catchingUp =
+    !showUnavailable &&
+    !updateRunning &&
+    threadSyncing &&
+    noticeKey !== null &&
+    heldKey === noticeKey;
+  const nextHeldKey = showUnavailable || catchingUp ? noticeKey : null;
+  if (nextHeldKey !== heldKey) setHeldKey(nextHeldKey);
   return (() => {
     const items: ComposerBannerStackItem[] = [];
-    const updateRunning = serverUpdateState.status === "running";
-    const unavailableConnection = activeEnvironmentUnavailableState?.connection ?? null;
     const disconnectAction =
       canDisconnectActiveEnvironment && activeEnvironmentUnavailableState ? (
         <Button
@@ -198,54 +235,44 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           <T>Disconnect server</T>
         </Button>
       ) : undefined;
-    const environmentReconnecting =
-      unavailableConnection !== null &&
-      (unavailableConnection.phase === "connecting" ||
-        unavailableConnection.phase === "reconnecting");
-    const awaitingApproval = unavailableConnection?.awaitingApproval === true;
     const signInMissing = unavailableConnection?.signInMissing === true;
-    const suppressUnavailableBanner =
-      environmentReconnecting &&
-      !awaitingApproval &&
-      (updateRunning || !reconnectWarningGraceElapsed);
-    const showUnavailableBanner =
-      activeEnvironmentUnavailableState !== null &&
-      unavailableConnection !== null &&
-      !suppressUnavailableBanner;
     if (
-      showUnavailableBanner &&
+      showUnavailable &&
       isElectron &&
-      unavailableConnection.phase === "connecting" &&
+      unavailableConnection?.phase === "connecting" &&
       activeEnvironment?.entry.target._tag === "PrimaryConnectionTarget"
     ) {
       // The desktop's own server on its first connect is still starting.
       items.push({
-        id: `environment-unavailable:${activeEnvironmentUnavailableState.environmentId}`,
+        id: `${UNAVAILABLE_NOTICE_ID}${activeEnvironment.environmentId}`,
         variant: "info",
         group: "environment",
         icon: <Spinner size="sm" />,
-        title: gt`Connecting to ${{ label: activeEnvironmentUnavailableState.label }}…`,
+        title: gt`Connecting to ${{ label: activeEnvironment.label }}…`,
       });
-    } else if (showUnavailableBanner) {
+    } else if (activeEnvironment && (showUnavailable || catchingUp)) {
+      const { environmentId, label } = activeEnvironment;
+      const reconnecting = environmentReconnecting || catchingUp;
       items.push({
-        id: `environment-unavailable:${activeEnvironmentUnavailableState.environmentId}`,
-        variant: unavailableConnection.phase === "error" ? "error" : "warning",
+        id: `${UNAVAILABLE_NOTICE_ID}${environmentId}`,
+        variant: unavailableConnection?.phase === "error" ? "error" : "warning",
         group: "environment",
         icon: <WifiOffIcon />,
         title: awaitingApproval
-          ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is waiting to approve this device`
+          ? gt`${{ environment: label }} is waiting to approve this device`
           : signInMissing
             ? gt`T3 Connect sign-in did not load`
-            : environmentReconnecting
-              ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
-              : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
+            : reconnecting
+              ? gt`${{ environment: label }} is reconnecting`
+              : gt`${{ environment: label }} is offline`,
+        // While it reconnects, the title is the whole story. The reason matters once it gives up.
         description: awaitingApproval ? (
-          (unavailableConnection.error ?? undefined)
+          (unavailableConnection?.error ?? undefined)
         ) : signInMissing ? (
-          gt`Reload to reconnect ${{ environment: activeEnvironmentUnavailableState.label }}.`
-        ) : activeEnvironment ? (
+          gt`Reload to reconnect ${{ environment: label }}.`
+        ) : reconnecting ? undefined : (
           <ConnectionDiagnosisHeadline environment={activeEnvironment} />
-        ) : undefined,
+        ),
         // Actions are right-aligned, so the retry button stays last and stays mounted: Disconnect
         // appearing later or an attempt starting must never slide Disconnect under the cursor.
         actions: (
@@ -254,16 +281,16 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
             <Button
               size="xs"
               variant="ghost"
-              disabled={!signInMissing && unavailableConnection.phase === "connecting"}
+              disabled={
+                !signInMissing && (catchingUp || unavailableConnection?.phase === "connecting")
+              }
               onClick={() =>
                 signInMissing
                   ? retryClerkLoad()
-                  : void handleReconnectActiveEnvironmentStable(
-                      activeEnvironmentUnavailableState.environmentId,
-                    )
+                  : void handleReconnectActiveEnvironmentStable(environmentId)
               }
             >
-              {signInMissing ? gt`Reload` : environmentReconnecting ? gt`Retry now` : gt`Reconnect`}
+              {signInMissing ? gt`Reload` : reconnecting ? gt`Retry now` : gt`Reconnect`}
             </Button>
           </>
         ),
@@ -282,6 +309,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         id: `server-version:${serverUpdateEnvironmentId}`,
         variant: updateFailed ? "error" : "default",
         group: "environment",
+        ...(updateFailed ? {} : { pillSlot: "update" as const }),
         icon: <ComposerServerUpdateIcon status={serverUpdateState.status} />,
         title:
           versionMismatchServerName !== null
