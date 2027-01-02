@@ -6,7 +6,7 @@ Alcove is based on T3 Code's source code, but it is not affiliated with, endorse
 
 ## What Alcove adds
 
-Alcove sits directly on a nightly version of T3 Code. One commit on top of that version holds the design of [refurnish](https://github.com/maria-rcks/refurnish) by Maria, and the changes below come after that. This way Alcove can take new versions of T3 Code without waiting for refurnish, and new design work from refurnish when there is some. Each version is made and tested for the nightly it sits on, so use it with that version of the app. Everything from [About refurnish](#about-refurnish) on is Maria's README, so `main` there means the branch in Maria's repository.
+Alcove sits directly on a nightly version of T3 Code. One commit on top of that version holds the design of [refurnish](https://github.com/maria-rcks/refurnish) by Maria, and the changes below come after that. This way Alcove can take new versions of T3 Code without waiting for refurnish, and new design work from refurnish when there is some. Each version is made and tested for the nightly it sits on, so use it with that version of the app. On 2 January 2027 that is `0.1.19-nightly.20270102.7157`. Everything from [About refurnish](#about-refurnish) on is Maria's README, so `main` there means the branch in Maria's repository.
 
 **Tabs**
 
@@ -100,14 +100,25 @@ Alcove sits directly on a nightly version of T3 Code. One commit on top of that 
 
 ## Build Alcove
 
-The steps under [Install](#install) install refurnish, without the changes above. To build Alcove, use the Node version in `package.json` and run this in a clone:
+The steps under [Install](#install) install refurnish, without the changes above. To build Alcove, use the Node version in `package.json`, install [pnpm](https://pnpm.io/installation), then run:
 
 ```sh
+git clone --filter=blob:none https://github.com/dakshayahuja/alcove.git
+cd alcove
 pnpm install --frozen-lockfile
 cd apps/web && pnpm exec vp build
 ```
 
 Then choose **View > Use Custom Frontend…** in T3 Code and pick `apps/web/dist`. The warning under [Install](#install) applies to this version too.
+
+To update, run this in the clone, then install and build again as above. `git pull` does not work here, because each update puts our changes on top of a new T3 Code and so rewrites `main`. The second command discards your own changes in the clone.
+
+```sh
+git fetch origin
+git reset --hard origin/main
+```
+
+To stop using Alcove, choose **View > Restore Bundled Frontend**.
 
 ## About refurnish
 
@@ -178,7 +189,7 @@ Set this up for me: https://mariasupersecretnewcustomfrontendt3codeexperiment.pa
 ## Update
 
 > [!NOTE]
-> This updates refurnish. Do not run it on a folder that holds Alcove: it replaces the build with refurnish. To update Alcove, pull the `main` branch and build it again.
+> This updates refurnish. Do not run it on a folder that holds Alcove: it replaces the build with refurnish. To update Alcove, see [Build Alcove](#build-alcove).
 
 ```sh
 bash ~/.local/share/classic-frontend/.classic/update.sh
@@ -219,6 +230,9 @@ Choose **View > Use Custom Frontend…** in T3 Code and pick the `apps/web/dist`
 If you publish your own version, give it its own name and logo. T3 Code's name and logo belong to T3 Tools, Inc. and are not covered by the MIT license. See the [trademark policy](TRADEMARK.md).
 
 ## Report a problem
+
+> [!NOTE]
+> These links go to Maria. Use them only for a problem that refurnish has too, not for the changes under [What Alcove adds](#what-alcove-adds).
 
 [Report a bug](https://github.com/maria-rcks/refurnish/issues/new?template=bug.yml) or [share an idea](https://github.com/maria-rcks/refurnish/issues/new?template=idea.yml).
 
