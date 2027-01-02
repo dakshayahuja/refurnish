@@ -6,7 +6,7 @@ Alcove is based on T3 Code's source code, but it is not affiliated with, endorse
 
 ## What Alcove adds
 
-Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria. The branch `dakshay` is a recent version of refurnish with the changes below on top, and `main` is a copy of it. Everything from [About refurnish](#about-refurnish) on is Maria's README.
+Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria. The branch `main` is a recent version of refurnish with the changes below on top, and `refurnish` is a copy of the version it is built on. Everything from [About refurnish](#about-refurnish) on is Maria's README, so `main` there means the branch in Maria's repository.
 
 **Tabs**
 
@@ -192,7 +192,7 @@ Set this up for me: https://mariasupersecretnewcustomfrontendt3codeexperiment.pa
 ## Update
 
 > [!NOTE]
-> This updates refurnish. Do not run it on a folder that holds Alcove: it replaces the build with refurnish. To update Alcove, pull the `dakshay` branch and build it again.
+> This updates refurnish. Do not run it on a folder that holds Alcove: it replaces the build with refurnish. To update Alcove, pull the `main` branch and build it again.
 
 ```sh
 bash ~/.local/share/classic-frontend/.classic/update.sh
