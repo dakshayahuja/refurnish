@@ -1,5 +1,9 @@
 import { useGT } from "gt-react";
-import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import {
+  requestWorkspaceFocus,
+  threadDetailsFocusKey,
+  workspaceAreaProps,
+} from "../../lib/workspaceFocus";
 import {
   useLayoutEffect,
   useState,
@@ -18,7 +22,6 @@ import {
   resolveThreadDetailsCardDensity,
 } from "./threadDetailsCardLayout";
 import { observeResize } from "../../lib/observeResize";
-import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 
 // Environment and workspace stay visible at compact density so they remain reachable by scrolling
@@ -68,6 +71,7 @@ export function ThreadDetailsCard({
   const gt = useGT();
   const ownerDocument = useOwnerWindow().document;
   const detailsArea = workspaceAreaProps("details", 3, gt`Thread details`);
+  const focusKey = threadDetailsFocusKey(threadRef);
   const canvas = useChatCanvas();
   const preferredPlacement = canvas?.preferredDetailsCard ?? null;
   const placement = canvas?.detailsCardPlacement ?? null;
@@ -199,7 +203,7 @@ export function ThreadDetailsCard({
       {placement && inlineOpen ? (
         <aside
           {...detailsArea}
-          data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
+          data-workspace-focus-key={focusKey}
           // Skip the return transition to avoid overlapping the rising preview.
           className={cn(
             "absolute z-20",
@@ -223,9 +227,9 @@ export function ThreadDetailsCard({
       <PopoverPopup
         {...(mode === "popover" ? detailsArea : {})}
         role="dialog"
-        data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
+        data-workspace-focus-key={focusKey}
         initialFocus={() => {
-          requestWorkspaceFocus({ area: "details" }, ownerDocument);
+          requestWorkspaceFocus({ area: "details", key: focusKey }, ownerDocument);
           return false;
         }}
         anchor={anchor}

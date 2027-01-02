@@ -340,3 +340,25 @@ it("resizes the halves, and gives a side chat opened as a tab the whole window",
   await act(() => store().openThread(ref, ThreadId.make("b")));
   await expect.element(pane("b")).toBeVisible();
 });
+
+it("opens a narrow chat's details while the other side of a split shows its own", async () => {
+  await using _app = await openSideChats();
+  // The side panel leaves the first chat too little room for a card, so its details pop up.
+  await page.viewport(2500, 1080);
+  await act(() =>
+    useWorkspaceTabsStore
+      .getState()
+      .openSplit({ threadKey: `${ENVIRONMENT_ID}:other`, title: "other" }, "right"),
+  );
+  const shown = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-thread-details-panel]")]
+      .map((details) => details.dataset.threadDetailsPanel)
+      .toSorted();
+  await expect.poll(shown).toEqual(["inline"]);
+  const toggle = page.getByRole("button", { name: "Toggle thread details panel" }).first();
+  await userEvent.click(toggle);
+  await expect.poll(shown).toEqual(["inline", "popover"]);
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(toggle);
+  await expect.poll(shown).toEqual(["inline"]);
+});

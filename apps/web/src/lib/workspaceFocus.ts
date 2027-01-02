@@ -1,5 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { dismissContextMenu } from "../contextMenuFallback";
 import { usedRightPanelSurface } from "../rightPanelSplit";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -33,8 +34,14 @@ export function workspaceAreaProps(name: string, order: number, label?: string) 
 export const sideChatComposerSelector = (threadId: string) =>
   `[data-side-chat-pane="${CSS.escape(threadId)}"] [data-workspace-area="composer"] [contenteditable="true"]`;
 
+/** Names the details of one thread: both sides of a split can show theirs. */
+export const threadDetailsFocusKey = (ref: ScopedThreadRef) =>
+  `details:${ref.environmentId}:${ref.threadId}`;
+
 export interface WorkspaceFocusTarget {
   area: string;
+  /** The area's `data-workspace-focus-key`, where several areas share a name. */
+  key?: string;
   selector?: string;
   restore?: boolean;
 }
@@ -233,7 +240,13 @@ export function createWorkspaceFocusController(doc: Document) {
     }
     return false;
   };
-  const focus = (name: string, restore = true, selector?: string, keepScroll = false) => {
+  const focus = (
+    name: string,
+    restore = true,
+    selector?: string,
+    keepScroll = false,
+    key?: string,
+  ) => {
     const areas = Array.from(doc.querySelectorAll<HTMLElement>(AREA_SELECTOR)).filter(
       isWorkspaceElementVisible,
     );
@@ -246,7 +259,11 @@ export function createWorkspaceFocusController(doc: Document) {
           ) ??
           areas.find((element) => element.dataset.workspaceArea === "conversation") ??
           areas.find((element) => element.dataset.workspaceArea === "panel"))
-        : areas.find((element) => element.dataset.workspaceArea === name);
+        : areas.find(
+            ({ dataset }) =>
+              dataset.workspaceArea === name &&
+              (key === undefined || dataset.workspaceFocusKey === key),
+          );
     if (!area) return false;
     const surface = area.querySelector("[data-right-panel-surface-content]");
     // File panels sit in a wrapper, and one holding a kept document stays mounted, inert,
@@ -441,7 +458,8 @@ export function createWorkspaceFocusController(doc: Document) {
   const schedule = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (pending && focus(pending.area, pending.restore, pending.selector)) cancelRequest();
+      if (pending && focus(pending.area, pending.restore, pending.selector, false, pending.key))
+        cancelRequest();
     });
   };
   const request = (target: WorkspaceFocusTarget) => {

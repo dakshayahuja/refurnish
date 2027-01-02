@@ -35,6 +35,7 @@ import {
   requestWorkspaceContentFocus,
   requestWorkspaceFocus,
   sideChatComposerSelector,
+  threadDetailsFocusKey,
 } from "../../lib/workspaceFocus";
 import { setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
@@ -297,7 +298,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     const store = useRightPanelStore.getState();
     if (threadPanelPresentation === "inline") {
       const open = selectThreadPanelOpen(store, activeThreadRef, "inline");
-      if (!open) requestWorkspaceFocus({ area: "details" }, view.document);
+      if (!open)
+        requestWorkspaceFocus(
+          { area: "details", key: threadDetailsFocusKey(activeThreadRef) },
+          view.document,
+        );
       else if (view.document.activeElement?.closest('[data-workspace-area="details"]'))
         requestWorkspaceContentFocus(view.document);
     }

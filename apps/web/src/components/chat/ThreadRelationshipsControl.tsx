@@ -116,7 +116,7 @@ import { reconcileProjectedSubagent } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
-import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
+import { requestWorkspaceFocus, threadDetailsFocusKey } from "../../lib/workspaceFocus";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import {
   rightPanelHostRef,
@@ -714,6 +714,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       requestWorkspaceFocus(
         {
           area: "details",
+          key: threadDetailsFocusKey(ref),
           selector: '[data-thread-details-panel="inline"] [data-lineage-subagents]',
         },
         view.document,
