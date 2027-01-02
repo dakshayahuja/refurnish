@@ -555,7 +555,13 @@ it.each(["new", "existing"] as const)(
     using _uploads = acceptAttachmentUploads();
     const editor = page.getByTestId("composer-editor");
     await expect.element(editor).toBeVisible();
-    await expect.element(page.getByText("render", { exact: true }).first()).toBeInTheDocument();
+    if (kind === "new")
+      await expect.element(page.getByText("render", { exact: true }).first()).toBeInTheDocument();
+    // An open thread's header names its project on the button, not in text.
+    else
+      await expect
+        .element(page.getByRole("button", { name: "New thread in render" }))
+        .toBeVisible();
 
     await userEvent.click(editor);
     const clipboardData = new DataTransfer();
@@ -1738,6 +1744,36 @@ it.each(["sidebar", "palette", "draft", "sidebar under reduced motion"] as const
   },
 );
 
+it("keeps an unused side chat with an unsent draft when closing its tab", async () => {
+  await page.viewport(1400, 900);
+  const parent = threadWithHistory("parent-draft", 1);
+  const sideChat = { ...threadWithHistory("side-draft", 0), sideChatOf: parent.id };
+  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+  const sideChatRef = scopeThreadRef(ENVIRONMENT_ID, sideChat.id);
+  using _environment = installFakeEnvironment([parent, sideChat], { acceptCommands: true });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${parent.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${parent.id}.`)).toBeVisible();
+  act(() => useRightPanelStore.getState().openThread(parentRef, sideChat.id));
+  const pane = page.getByTestId("side-thread-pane");
+  await userEvent.click(pane.getByTestId("composer-editor"));
+  await insertText("unfinished notes");
+  await vi.waitFor(() => expect(readComposerDraftPrompt(sideChatRef)).toBe("unfinished notes"));
+  await userEvent.click(page.getByRole("button", { name: `Close ${sideChat.title}`, exact: true }));
+  await expect.element(pane).not.toBeInTheDocument();
+  expect(dispatchedCommands().map((command) => command.type)).not.toContain("thread.delete");
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}t{/Shift}{/ControlOrMeta}");
+  // regression: #69750
+  await expect.element(pane.getByTestId("composer-editor")).toHaveTextContent("unfinished notes");
+
+  await userEvent.click(pane.getByTestId("composer-editor"));
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await vi.waitFor(() => expect(readComposerDraftPrompt(sideChatRef)).toBe(""));
+  await userEvent.click(page.getByRole("button", { name: `Close ${sideChat.title}`, exact: true }));
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().map((command) => command.type)).toContain("thread.delete"),
+  );
+});
+
 it("a confirmed sidebar rename shows the new title while the server is saving it", async () => {
   await page.viewport(1400, 900);
   const thread = threadWithHistory("rename-pending", 1);
@@ -1980,7 +2016,7 @@ it("the context meter drops Claude's limit when Codex is picked, before any mess
   );
   const toggleDetails = page.getByRole("button", { name: "Toggle thread details panel" });
   await toggleDetails.click();
-  const claudeContext = page.getByRole("button", { name: /^Context: 250k \/ 1m tokens/ });
+  const claudeContext = page.getByRole("group", { name: /^Context: 250k \/ 1m tokens/ });
   await expect.element(claudeContext).toBeVisible();
 
   await page.getByRole("button", { name: "Claude Opus 4.6", exact: true }).click();
@@ -1993,6 +2029,38 @@ it("the context meter drops Claude's limit when Codex is picked, before any mess
   await toggleDetails.click();
   await expect.element(page.getByText("Local checkout", { exact: true })).toBeVisible();
   await expect.element(claudeContext).not.toBeInTheDocument();
+});
+
+it("compacts a side chat, not its parent or the one below it, from the side chat's composer", async () => {
+  await page.viewport(1400, 800);
+  const parent = threadWithHistory("thread-parent", 1);
+  const sideChat = { ...coldClaudeThread("thread-side"), sideChatOf: parent.id };
+  const below = { ...coldClaudeThread("thread-below"), sideChatOf: parent.id };
+  using _environment = installFakeEnvironment([parent, sideChat, below], {
+    acceptCommands: true,
+    providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+  });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${parent.id}`);
+  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+  const { moveToHalf, openThread } = useRightPanelStore.getState();
+  openThread(parentRef, below.id);
+  openThread(parentRef, sideChat.id);
+  moveToHalf(parentRef, [`thread:${below.id}`], "bottom");
+
+  const compact = page.getByRole("button", { name: "Compact context" });
+  await expect.poll(() => compact.elements().length).toBe(2);
+  const upper = compact.first();
+  expect(upper.element().closest("[data-side-chat-pane]")).toHaveAttribute(
+    "data-side-chat-pane",
+    sideChat.id,
+  );
+  await userEvent.click(upper);
+
+  const compacted = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "message.dispatch" && command.text === "/compact" ? [command.threadId] : [],
+    );
+  await expect.poll(compacted).toEqual([sideChat.id]);
 });
 
 async function openBootstrapThread(codex: Record<string, unknown>) {

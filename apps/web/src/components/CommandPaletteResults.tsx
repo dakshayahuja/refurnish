@@ -12,10 +12,10 @@ import {
 import { restrictToParentElement } from "@dnd-kit/modifiers";
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS as DragCSS } from "@dnd-kit/utilities";
-import { type ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { ChevronDownIcon, ChevronRightIcon, PinIcon } from "~/classicIcons";
-import { Fragment, memo, type RefObject, useState } from "react";
+import { type ComponentProps, Fragment, memo, type RefObject, useState } from "react";
 import { T } from "gt-react";
 import { createStore, useStore } from "zustand";
 import { cn } from "~/lib/utils";
@@ -170,6 +170,9 @@ interface CommandPaletteVirtualizedResultsProps extends Omit<
   listRef: RefObject<LegendListRef | null>;
   /** Gets every pill's value in its new order after a drag. */
   onArrangePills: (values: ReadonlyArray<string>) => void;
+  onHoverItem?: (value: string) => void;
+  /** The pointer moved over, pressed or scrolled the results, even on the highlighted one. */
+  onInteract?: (() => void) | undefined;
 }
 
 /** Pass flat items with virtualized to Command, scroll highlights via listRef, and handle Enter for
@@ -179,6 +182,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
   // The palette rebuilds its handler every render; a stable one keeps rows from re-rendering.
   const onExecuteItem = useStableCallback(props.onExecuteItem);
   const onArrangePills = useStableCallback(props.onArrangePills);
+  const onHoverItem = useStableCallback((value: string) => props.onHoverItem?.(value));
   const [scrollFade, setScrollFade] = useState({ top: false, bottom: false });
   const updateScrollFade = () => {
     const metrics = listRef.current?.getState();
@@ -195,6 +199,8 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
   const rowInputs = {
     keybindings: props.keybindings,
     scrolled: scrollFade.top,
+    pendingItemValue: props.pendingItemValue,
+    highlightsFirstRow: props.highlightsFirstRow,
   };
 
   if (props.rows.length === 0) {
@@ -250,21 +256,27 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
           ) : row.kind === "pills" ? (
             <CommandPalettePills
               pills={row.pills}
-              highlightedItemValue={props.highlightedItemValue ?? null}
+              highlight={props.highlight}
+              highlightsFirstRow={props.highlightsFirstRow}
+              pendingItemValue={props.pendingItemValue ?? null}
               keybindings={props.keybindings}
               onExecuteItem={onExecuteItem}
+              onHoverItem={onHoverItem}
               onArrange={onArrangePills}
             />
           ) : row.itemIndex === null ? (
             <DisabledCommandPaletteResultRow item={row.item} />
           ) : (
             <div className={cn(row.machineRow === "last" && "pb-2")}>
-              <CommandPaletteResultRow
+              <HighlightableResultRow
                 index={row.itemIndex}
                 item={row.item}
                 keybindings={props.keybindings}
-                isActive={props.highlightedItemValue === row.item.value}
+                highlight={props.highlight}
+                isDefault={props.highlightsFirstRow && row.itemIndex === 0}
+                isPending={props.pendingItemValue === row.item.value}
                 onExecuteItem={onExecuteItem}
+                onHoverItem={onHoverItem}
                 indented={row.machineRow !== null}
               />
             </div>
@@ -470,6 +482,7 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
   /** Lines the icon up with the machine's name in its heading. */
   indented?: boolean;
+  onHoverItem?: (value: string) => void;
 }) {
   const shortcutLabel = props.item.shortcutCommand
     ? shortcutLabelForCommand(
@@ -536,14 +549,30 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   );
 });
 
+function HighlightableResultRow({
+  highlight,
+  isDefault,
+  ...row
+}: Omit<ComponentProps<typeof CommandPaletteResultRow>, "isActive"> & {
+  highlight: PaletteHighlight;
+  isDefault: boolean;
+}) {
+  const isActive = useStore(highlight, ({ value }) =>
+    value === null ? isDefault : value === row.item.value,
+  );
+  return <CommandPaletteResultRow {...row} isActive={isActive} />;
+}
 type Pill = Extract<CommandPaletteRow, { kind: "pills" }>["pills"][number];
 
 /** Pills fill the width, up to three to a row, and a drag rearranges them. */
 function CommandPalettePills(props: {
   pills: ReadonlyArray<Pill>;
-  highlightedItemValue: string | null;
+  highlight: PaletteHighlight;
+  highlightsFirstRow: boolean;
+  pendingItemValue: string | null;
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
+  onHoverItem: (value: string) => void;
   onArrange: (values: ReadonlyArray<string>) => void;
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -572,8 +601,11 @@ function CommandPalettePills(props: {
                 index={itemIndex}
                 item={item}
                 keybindings={props.keybindings}
-                isActive={props.highlightedItemValue === item.value}
+                highlight={props.highlight}
+                isDefault={props.highlightsFirstRow && itemIndex === 0}
+                isPending={props.pendingItemValue === item.value}
                 onExecuteItem={props.onExecuteItem}
+                onHoverItem={props.onHoverItem}
               />
             ))}
           </div>
@@ -586,11 +618,17 @@ function CommandPalettePills(props: {
 const CommandPaletteResultPill = memo(function CommandPaletteResultPill(props: {
   index: number;
   item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
-  isActive: boolean;
+  highlight: PaletteHighlight;
+  isDefault: boolean;
+  isPending: boolean;
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
+  onHoverItem: (value: string) => void;
 }) {
   const { item } = props;
+  const isActive = useStore(props.highlight, ({ value }) =>
+    value === null ? props.isDefault : value === item.value,
+  );
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.value,
   });
@@ -618,8 +656,10 @@ const CommandPaletteResultPill = memo(function CommandPaletteResultPill(props: {
           <CommandItem
             index={props.index}
             value={item.value}
-            active={props.isActive}
+            active={isActive}
+            aria-busy={props.isPending || undefined}
             className="h-full"
+            onMouseMove={() => props.onHoverItem(item.value)}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => props.onExecuteItem(item)}
           >

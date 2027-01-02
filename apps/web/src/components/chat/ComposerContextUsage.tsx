@@ -41,7 +41,7 @@ export function ComposerContextUsage({
     <div className="flex min-w-0 items-center gap-0.5" data-composer-context-usage>
       <Tooltip>
         <TooltipTrigger
-          aria-label={reading.label}
+          aria-label={reading.name}
           render={
             <span
               role="group"
@@ -55,7 +55,7 @@ export function ComposerContextUsage({
             <ContextMeter reading={reading} />
           </span>
         </TooltipTrigger>
-        <TooltipPopup side="top">
+        <TooltipPopup side="top" describesTrigger={false}>
           <ContextNumbers usage={usage} label={reading.label} />
         </TooltipPopup>
       </Tooltip>

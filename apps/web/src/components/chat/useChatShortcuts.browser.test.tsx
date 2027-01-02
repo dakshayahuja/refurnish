@@ -574,36 +574,8 @@ it("consumes bare Escape when dismissing a live citation before stopping the run
   expect(stops).toEqual(["main"]);
 });
 
-it("steps find matches with Mod+G and Mod+Shift+G from the find input", async () => {
-  const steps: number[] = [];
-  await using screen = await render(
-    <ThreadFindBar
-      open
-      query="clamp"
-      matchCount={4}
-      status={null}
-      onRetry={() => {}}
-      activeIndex={0}
-      navigationId={1}
-      settled
-      focusRequestId={0}
-      onQueryChange={() => {}}
-      onNext={() => steps.push(1)}
-      onPrevious={() => steps.push(-1)}
-      onClose={() => {}}
-    />,
-    options,
-  );
-  await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
-
-  await userEvent.keyboard("{ControlOrMeta>}g{/ControlOrMeta}");
-  await userEvent.keyboard("{ControlOrMeta>}{Shift>}G{/Shift}{/ControlOrMeta}");
-
-  expect(steps).toEqual([1, -1]);
-});
-
-function ChatWithFindBar(props: { branchOpens: string[]; steps: number[] }) {
-  useChatShortcuts({
+function ChatWithFindBar(props: { branchOpens: string[]; steps: number[]; closed?: boolean }) {
+  const stepRef = useChatShortcuts({
     enabled: true,
     keybindings: [ctrl("g", "composer.branch", true)],
     scriptKeybindings: [],
@@ -690,8 +662,9 @@ it("steps an open find before the branch picker even after focus leaves the inpu
     options,
   );
   await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
-  await userEvent.keyboard("{ControlOrMeta>}{Shift>}G{/Shift}{/ControlOrMeta}");
-  expect(steps).toEqual([-1]);
+  await userEvent.keyboard("{Control>}g{/Control}");
+  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  expect(steps).toEqual([1, -1]);
   expect(branchOpens).toEqual([]);
   await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
   expect(steps).toEqual([1, -1]);

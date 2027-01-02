@@ -1,4 +1,4 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -55,12 +55,12 @@ it("picks a model with the effort clicked on its row, and without one from its n
       lockedProvider={null}
       instanceEntries={entries}
       modelOptionsByInstance={options}
-      triggerAriaLabel="Choose model"
+      settingLabel="Choose model"
       onInstanceModelChange={onPick}
       readEffort={(instanceId, model) => modelEffort(capabilities, { instanceId, model })}
     />,
   );
-  const trigger = page.getByRole("button", { name: "Choose model" });
+  const trigger = page.getByRole("button", { name: /^Choose model/ });
   const sonnet = page.getByRole("option", { name: /Sonnet/ });
   const max = page.getByRole("button", { name: "Use with Max effort" });
 

@@ -26,18 +26,17 @@ export function CollapsibleSectionHeader({
   accessory?: ReactNode;
 }) {
   const section = variant === "section";
-  return (
-    <button
-      {...buttonProps}
-      type="button"
-      aria-expanded={expanded}
-      className={cn(
-        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-        variant === "panel" ? "ps-2 pe-2.5" : "px-2",
-        section && expanded ? "text-inbox-title font-semibold" : "text-xs font-medium",
-        tones[tone].label,
-      )}
-    >
+  const className = cn(
+    "flex h-8 w-full items-center gap-2 rounded-md text-left",
+    expanded !== undefined
+      ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      : "select-none",
+    variant === "panel" ? "ps-2 pe-2.5" : "px-2",
+    section && expanded ? "text-inbox-title font-semibold" : "text-xs font-medium",
+    tones[tone].label,
+  );
+  const content = (
+    <>
       <span className="min-w-0 truncate">{children}</span>
       {section && !expanded ? null : (
         <span
@@ -47,7 +46,7 @@ export function CollapsibleSectionHeader({
         />
       )}
       {accessory}
-      {section ? null : (
+      {expanded !== undefined && !section ? (
         <ChevronDownIcon
           aria-hidden
           className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}

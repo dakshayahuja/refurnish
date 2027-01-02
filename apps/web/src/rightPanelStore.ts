@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { useClosedViewStore } from "./closedViewStore";
-import { resolveStorage } from "./lib/storage";
+import { createTabMergedStorage } from "./lib/storage";
 import {
   keepHalfInUse,
   movedToHalf,

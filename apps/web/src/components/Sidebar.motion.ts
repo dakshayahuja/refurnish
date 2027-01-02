@@ -27,6 +27,8 @@ function progress(animation: Animation) {
 // A stuck heading's offset follows the scroll position, so it is no measure of where a row moved.
 const isListRow = (node: Element): node is HTMLElement =>
   node instanceof HTMLElement && node.dataset.sidebarShelfHeading === undefined;
+const rowId = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow;
 
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
@@ -367,7 +369,11 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
         tops: new Map(
           Array.from(parent.children)
             .filter((node): node is HTMLElement => isListRow(node) && !exiting.has(node))
-            .map((node) => [node, node.getBoundingClientRect().top - origin]),
+            // offsetTop units, as in update(): theme CSS can zoom the sidebar, which scales rects.
+            .map((node) => {
+              const { m42 } = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+              return [node, node.offsetTop + m42 - offset];
+            }),
         ),
         scrollTop: (scroller?.scrollTop ?? 0) - offset,
       };

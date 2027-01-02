@@ -1,6 +1,7 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { threadKey as shellThreadKey } from "@t3tools/client-runtime/state/entities";
-import type { ContextMenuItem, LocalApi, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuItem, LocalApi } from "@t3tools/contracts/ipc";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";

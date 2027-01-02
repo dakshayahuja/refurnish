@@ -2366,6 +2366,15 @@ function OpenCommandPaletteDialog(props: {
     },
     messages,
   );
+  const markSearchInteracted = () => {
+    if (!threadSearchQuery || heldSearch !== null) return;
+    // The combobox keeps the highlighted index. A new phrase above it would change what Enter opens.
+    const phrases = searchedGroups.find((group) => group.value === "threads-message-phrases");
+    setHeldSearch({
+      query: threadSearchQuery,
+      phraseValues: new Set(phrases?.items.map((item) => item.value)),
+    });
+  };
   // Jump shortcuts number the project rows as shown.
   const filteredGroups = searchedGroups.flatMap((searchedGroup) => {
     if (searchedGroup.value !== NEW_THREAD_IN_GROUP) return [searchedGroup];
@@ -3244,14 +3253,16 @@ function OpenCommandPaletteDialog(props: {
   // Stable, so Enter, copy and numbered shortcuts read the new rows after their flushSync.
   const findActiveItem = useStableCallback(findItemInView);
 
+  const isProjectPicker = !isBrowsing && currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP;
   const findShortcutItem = useStableCallback((command: string | null | undefined) =>
     displayedGroups
       // A setting row only shows its keybinding; pressing those keys never opens the setting.
       .flatMap((group) => (group.value === "settings-search" ? [] : group.items))
+      // The key for a new thread finds its project under a folded machine too.
+      .concat(isProjectPicker && command?.startsWith("chat.new") ? projectThreadItems : [])
       .find((item) => item.shortcutCommand === command),
   );
 
-  const isProjectPicker = !isBrowsing && currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP;
   const inputPlaceholder =
     workspaceFolder !== null
       ? gt`Choose a workspace folder`
@@ -3399,14 +3410,10 @@ function OpenCommandPaletteDialog(props: {
       event.keyCode !== 229 &&
       (command === "chat.new" ||
         command === "chat.newLocal" ||
-        command === "chat.newWithoutProject");
-    const matchingItem =
-      isJump || isNewThread
-        ? displayedGroups
-            .flatMap((group) => group.items)
-            .concat(isNewThread && isProjectPicker ? projectThreadItems : [])
-            .find((item) => item.shortcutCommand === command)
-        : undefined;
+        command === "chat.newWithoutProject" ||
+        (command !== null && THREAD_ACTION_COMMANDS.has(command)));
+    if (isJump && deferredQuery !== query) flushSync(() => setEnteredSearch(searchState));
+    const matchingItem = isJump || runsListedItem ? findShortcutItem(command) : undefined;
     if (isJump || matchingItem) {
       (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
       event.preventDefault();
@@ -3919,6 +3926,13 @@ function OpenCommandPaletteDialog(props: {
           keybindings={keybindings}
           onExecuteItem={executeItem}
           onArrangePills={(values) => arrangePinnedProjects(values.map(pickerItemProjectKey))}
+          onInteract={holdSearchOrder}
+          onHoverItem={(value) => {
+            if (!highlightClearedRef.current) return;
+            highlightClearedRef.current = false;
+            highlightItem(value);
+            markSearchInteracted();
+          }}
           {...(addProjectCloneFlow?.step === "repository"
             ? {
                 emptyStateMessage:

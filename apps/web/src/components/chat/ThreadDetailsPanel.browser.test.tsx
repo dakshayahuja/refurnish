@@ -631,6 +631,6 @@ it("gives screen readers the context row's details in its name, on an element wi
   );
 
   // NVDA browse mode ignores the name of an element without a role.
-  const row = page.getByRole("button", { name: /^Context: .*9% used/ });
+  const row = page.getByRole("group", { name: /^Context: .*9% used/ });
   await expect.element(row).toHaveAccessibleName(/cached.*output.*compact/i);
 });

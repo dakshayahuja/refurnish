@@ -113,12 +113,13 @@ export function ThreadRouteView({
   background?: boolean;
   overlay?: ReactNode;
 }) {
+  const inert = useDeferredBackgroundInert(background);
   return (
     <SidebarInset className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh">
       {/* Always rendered, so a pane opening over the thread never remounts it. Hidden under the
           pane, whose own background can be see-through in a theme with a background image, along
           with the parts of a browser preview that set their own visibility. */}
-      <div className={overlay ? "invisible contents **:invisible!" : "contents"} inert={background}>
+      <div className={overlay ? "invisible contents **:invisible!" : "contents"} inert={inert}>
         <BackgroundThreadContext value={background}>
           <HiddenThreadContext value={background}>
             <WorkspaceTabs target={target}>
@@ -143,7 +144,6 @@ function ThreadPane({
   background,
 }: WorkspaceSide & { background: boolean }) {
   const navigate = useNavigate();
-  const inert = useDeferredBackgroundInert(background);
   // Matches still name the thread being left while a navigation away from it loads.
   const navigating = useRouterState({ select: (state) => state.isLoading });
   const draftId = target.kind === "draft" ? target.draftId : null;

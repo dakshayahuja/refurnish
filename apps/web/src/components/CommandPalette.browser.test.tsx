@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -20,8 +20,34 @@ const entities = vi.hoisted(() => ({
   threads: [] as ReadonlyArray<Thread>,
   activeThread: undefined as Thread | undefined,
   machines: [] as ReadonlyArray<{ readonly id: string; readonly name: string }>,
+  machinesChanged: () => undefined as void,
   handleNewThread: vi.fn(async () => undefined),
   togglePin: vi.fn((_group: { readonly displayName: string }) => undefined),
+  preloadThreadPullRequestsPanel: vi.fn(),
+  present: ({ id, name }: { readonly id: string; readonly name: string }) => ({
+    environmentId: id,
+    label: name,
+    connection: { phase: "connected" },
+    entry: {
+      profile: { _tag: "None" },
+      target: {
+        _tag: id === "local" ? "PrimaryConnectionTarget" : "BearerConnectionTarget",
+        connectionId: id,
+        label: name,
+      },
+    },
+    serverConfig: {
+      environment: { platform: { os: "linux", machine: "laptop" }, capabilities: {} },
+      settings: DEFAULT_SERVER_SETTINGS,
+      providers: [],
+      homeDirectory: "/work",
+    },
+  }),
+}));
+vi.mock("./CommandPalette.logic", { spy: true });
+vi.mock("./chat/rightPanelSurfacePreload", async (original) => ({
+  ...(await original<typeof import("./chat/rightPanelSurfacePreload")>()),
+  preloadThreadPullRequestsPanel: entities.preloadThreadPullRequestsPanel,
 }));
 vi.mock("../state/server", async (original) => {
   const actual = await original<typeof import("../state/server")>();
@@ -56,6 +82,23 @@ vi.mock("../hooks/useProjectGroupUpdate", async (original) => ({
     toggleProjectGroupPin: entities.togglePin,
   }),
 }));
+vi.mock("../state/presentation", async (original) => {
+  const actual = await original<typeof import("../state/presentation")>();
+  const { Atom } = await import("effect/reactivity");
+  const { presentationsAtom } = actual.environmentPresentations;
+  return {
+    ...actual,
+    environmentPresentations: {
+      ...actual.environmentPresentations,
+      presentationsAtom: Atom.make((get) => {
+        entities.machinesChanged = () => get.refreshSelf();
+        return entities.machines.length === 0
+          ? get(presentationsAtom)
+          : new Map(entities.machines.map((machine) => [machine.id, entities.present(machine)]));
+      }),
+    },
+  };
+});
 vi.mock("../state/environments", async (original) => {
   const actual = await original<typeof import("../state/environments")>();
   return {
@@ -65,23 +108,7 @@ vi.mock("../state/environments", async (original) => {
         ? actual.useEnvironments()
         : {
             ...actual.useEnvironments(),
-            environments: entities.machines.map(({ id, name }) => ({
-              environmentId: id,
-              label: name,
-              connection: { phase: "connected" },
-              entry: {
-                target: {
-                  _tag: id === "local" ? "PrimaryConnectionTarget" : "BearerConnectionTarget",
-                  connectionId: id,
-                },
-              },
-              serverConfig: {
-                environment: { platform: { os: "linux", machine: "laptop" }, capabilities: {} },
-                settings: DEFAULT_SERVER_SETTINGS,
-                providers: [],
-                homeDirectory: "/work",
-              },
-            })),
+            environments: entities.machines.map(entities.present),
           },
     usePrimaryEnvironmentId: () =>
       entities.machines.length === 0 ? actual.usePrimaryEnvironmentId() : "local",
@@ -105,8 +132,29 @@ function setup(state: Partial<typeof entities> = {}) {
   entities.threads = state.threads ?? [];
   entities.activeThread = state.activeThread;
   entities.machines = state.machines ?? [];
+  entities.machinesChanged();
   entities.handleNewThread.mockClear();
   entities.togglePin.mockClear();
+  entities.preloadThreadPullRequestsPanel.mockClear();
+}
+
+function setupThreadWithLinkedPullRequest() {
+  const thread = makeThreadFixture({
+    environmentId: EnvironmentId.make("local"),
+    pullRequests: [
+      {
+        host: "github.com",
+        repository: "acme/app",
+        number: 1,
+        url: "https://github.com/acme/app/pull/1",
+        source: "manual",
+        linkedAt: "2026-03-01T00:00:00.000Z",
+        snapshot: null,
+        stack: null,
+      },
+    ],
+  });
+  setup({ threads: [thread], activeThread: thread });
 }
 
 function makeProject(title: string, environmentId = "local"): Project {
@@ -236,9 +284,9 @@ describe("CommandPalette open intents", () => {
       ],
       projects: [
         makeProject("attic-web", "remote"),
-        makeProject("server"),
-        makeProject("attic-api", "remote"),
         makeProject("lima"),
+        makeProject("attic-api", "remote"),
+        makeProject("server"),
       ],
     });
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);

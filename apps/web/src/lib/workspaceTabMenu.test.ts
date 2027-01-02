@@ -1,4 +1,4 @@
-import type { ContextMenuItem, LocalApi } from "@t3tools/contracts";
+import type { ContextMenuItem, LocalApi } from "@t3tools/contracts/ipc";
 import { mSource } from "gt-react";
 import { expect, it } from "vite-plus/test";
 

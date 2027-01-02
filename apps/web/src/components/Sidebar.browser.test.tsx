@@ -955,14 +955,7 @@ it("keeps the Snoozed and Settled headings at the bottom of a list that scrolls"
   );
   vi.mocked(useProjects).mockReturnValue([proj]);
   vi.mocked(useQuietThreadShells).mockReturnValue(threads);
-  vi.mocked(useServerConfigs).mockReturnValue(
-    new Map([
-      [
-        proj.environmentId,
-        { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig,
-      ],
-    ]),
-  );
+  vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
   vi.mocked(useThreadRouteTarget).mockReturnValue(null);
   await using screen = await render(
     <SidebarProvider>
@@ -1046,17 +1039,7 @@ it("names the day above settled threads while the section is open", async () => 
   );
   vi.mocked(useProjects).mockReturnValue([activeProject]);
   vi.mocked(useQuietThreadShells).mockReturnValue(threads);
-  vi.mocked(useServerConfigs).mockReturnValue(
-    new Map([
-      [
-        activeProject.environmentId,
-        {
-          scratchWorkspaceRoot: null,
-          shellThreadFamilies: false,
-        } as unknown as EnvironmentServerConfig,
-      ],
-    ]),
-  );
+  vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([activeProject.environmentId]));
   await using screen = await render(
     <SidebarProvider>
       <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
@@ -1080,6 +1063,80 @@ it("names the day above settled threads while the section is open", async () => 
   const month = new Date(daysAgo(400)).toLocaleDateString("en", { month: "long", year: "numeric" });
   await expect.poll(listed).toEqual(["Today", "row", "row", "Yesterday", "row", month, "row"]);
   await userEvent.click(settled);
+});
+
+describe("sidebar rename", () => {
+  it("keeps the row while it is renamed, and ends the rename when the row leaves", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    const proj = project("t3code");
+    const idle = threadShell(proj.id, 0);
+    const other = threadShell(proj.id, 1);
+    const running: EnvironmentThreadShell = {
+      ...idle,
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-active"),
+        providerInstanceId: idle.providerInstanceId,
+        providerName: null,
+        lastError: null,
+        updatedAt: "2026-01-01T00:05:00.000Z",
+      },
+    };
+    for (const scope of [vi.mocked(readEnvironmentScope), vi.mocked(useEnvironmentScope)]) {
+      scope.mockReturnValue(true);
+      stack.defer(() => scope.mockRestore());
+    }
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    const show = (...threads: EnvironmentThreadShell[]) => {
+      vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+      return (
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      );
+    };
+    await using screen = await render(show(idle, other));
+    const row = (thread: EnvironmentThreadShell) =>
+      screen.container.querySelector<HTMLElement>(`[data-sidebar-row="local:${thread.id}"]`);
+    const title = screen.getByRole("textbox", { name: "Thread title" });
+    const rename = async (thread: EnvironmentThreadShell) => {
+      await vi.waitFor(() => expect(row(thread)).not.toBeNull());
+      await act(() => row(thread)!.focus());
+      await userEvent.keyboard("{F2}");
+      await expect.element(title).toHaveFocus();
+    };
+
+    await rename(idle);
+    await userEvent.keyboard("New");
+    await screen.rerender(show(running, other));
+    await userEvent.keyboard("er");
+    await expect.element(title).toHaveValue("Newer");
+    const section = () => row(idle)?.closest<HTMLElement>("[data-sidebar-section]");
+    expect(section()?.dataset.sidebarSection).toBe("active");
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(section()?.dataset.sidebarSection).toBe("working"));
+
+    await rename(other);
+    await screen.rerender(show(running, { ...other, archivedAt: "2026-01-02T00:00:00.000Z" }));
+    await vi.waitFor(() => expect(row(other)).toBeNull());
+    await screen.rerender(show(running, other));
+    await vi.waitFor(() => expect(row(other)).not.toBeNull());
+    expect(title.query()).toBeNull();
+  });
 });
 
 describe("sidebar settled pagination", () => {
@@ -2280,7 +2337,9 @@ describe("sidebar order", () => {
 
     // Number keys count the visible rows only, so they skip the threads of closed groups.
     await userEvent.keyboard("{ControlOrMeta>}2{/ControlOrMeta}");
-    await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/local/done-2"));
+    await vi.waitFor(() =>
+      expect(screen.router!.state.location.pathname).toBe("/local/single-pin"),
+    );
 
     // One click folds every group. The heading then says that a thread inside asks.
     await userEvent.click(row("shelf:groups"));

@@ -2,11 +2,11 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   NodeId,
-  ORCHESTRATION_V2_WS_METHODS,
   ProviderSessionId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -128,7 +128,9 @@ async function drag(id: string, to: () => Element, x: number, y: number) {
       new PointerEvent(type, { bubbles: true, isPrimary: true, buttons: 1, clientX, clientY }),
     );
   fire(from, "pointerdown", start.x + 5, start.y + 5);
+  // A drag starts on the second move in a row.
   fire(document.body, "pointermove", start.x + 20, start.y + 5);
+  fire(document.body, "pointermove", start.x + 21, start.y + 5);
   const cover = () => document.querySelector("[data-split-drop], [data-side-drop]");
   await expect.poll(cover).not.toBeNull();
   const area = cover()!;
@@ -204,6 +206,7 @@ it("gives up a drag when its chat leaves the screen", async () => {
     );
   fire(from, "pointerdown", x + 5);
   fire(document.body, "pointermove", x + 20);
+  fire(document.body, "pointermove", x + 21);
   const cover = () => document.querySelector("[data-split-drop]");
   await expect.poll(cover).not.toBeNull();
   const other = ThreadId.make("other");
@@ -292,14 +295,14 @@ it("stops and answers only the side chat whose button is pressed", async () => {
   await userEvent.click(pane("a").getByRole("button", { name: "Stop generation" }));
   const sent = () =>
     dispatchedCommands().flatMap((command) =>
-      command.type === "run.interrupt" || command.type === "runtime-request.respond"
+      command.type === "thread.stop" || command.type === "runtime-request.respond"
         ? [[command.type, command.threadId]]
         : [],
     );
-  await expect.poll(sent).toEqual([["run.interrupt", "a"]]);
+  await expect.poll(sent).toEqual([["thread.stop", "a"]]);
   await userEvent.click(pane("b").getByRole("button", { name: "Approve", exact: true }));
   await expect.poll(sent).toEqual([
-    ["run.interrupt", "a"],
+    ["thread.stop", "a"],
     ["runtime-request.respond", "b"],
   ]);
 });

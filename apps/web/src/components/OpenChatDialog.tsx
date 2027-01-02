@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
+import { threadLinkMatcher } from "@t3tools/client-runtime/thread-link-picker";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -17,7 +18,6 @@ import { useThreadSearch } from "~/state/queries";
 import { environmentThreadShells } from "~/state/threads";
 import { textDirection } from "~/textDirection";
 import { ProjectFavicon } from "./ProjectFavicon";
-import { threadLinkMatcher } from "./ThreadLinkPicker.logic";
 import {
   Command,
   CommandDialog,

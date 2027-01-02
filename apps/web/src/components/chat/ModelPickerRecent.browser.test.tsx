@@ -1,4 +1,4 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -45,12 +45,12 @@ it("lists the model in use and then earlier picks from every provider", async ()
       lockedProvider={null}
       instanceEntries={entries}
       modelOptionsByInstance={options}
-      triggerAriaLabel="Choose model"
+      settingLabel="Choose model"
       onInstanceModelChange={() => {}}
     />,
   );
   const open = async (tab: string) => {
-    await page.getByRole("button", { name: "Choose model" }).click();
+    await page.getByRole("button", { name: /^Choose model/ }).click();
     await page.getByRole("button", { name: tab, exact: true }).click();
   };
   const listed = () =>

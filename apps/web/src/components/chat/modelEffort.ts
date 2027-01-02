@@ -3,7 +3,8 @@ import {
   isReasoningSelect,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import type { ModelCapabilities, ModelSelection } from "@t3tools/contracts";
+import type { ModelCapabilities } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
 export interface ModelEffort {

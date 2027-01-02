@@ -1,9 +1,9 @@
 // Adapted from https://github.com/keshav-exe/t3code-custom-frontend (MIT, see THIRD-PARTY.md).
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { providerModelKey } from "@t3tools/client-runtime/model-ordering";
 import { useState } from "react";
 
-import { providerModelKey } from "../../modelOrdering";
 import { useQuietThreadShells } from "../../state/entities";
 
 export const RECENT_MODEL_LIMIT = 8;

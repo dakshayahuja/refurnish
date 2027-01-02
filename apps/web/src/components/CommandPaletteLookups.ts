@@ -9,9 +9,15 @@ import { useGT, useMessages } from "gt-react";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useClientSettings } from "../hooks/useSettings";
 import { isMacPlatform } from "../lib/utils";
-import { getProjectOrderKey } from "@t3tools/client-runtime/state/project-grouping";
-import { useProjects, useQuietThreadShells } from "../state/entities";
-import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
+import {
+  getProjectOrderKey,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
+import { useProjects } from "../state/entities";
+import { usePrimaryEnvironmentId } from "../state/environments";
+import { environmentPresentations } from "../state/presentation";
+import { projectIconFallbacksByKeyAtom } from "../state/projects";
+import { sortLogicalProjectsByRanks, useProjectSortRanks } from "../hooks/useSidebarProjectGroups";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { orderItemsByPreferredIds } from "./Sidebar.logic";
@@ -22,6 +28,8 @@ interface EnvironmentLocationSource {
   readonly isPrimary: boolean;
   readonly isLocal: boolean;
   readonly machine: EnvironmentMachineKind;
+  readonly isMac: boolean;
+  readonly homeDirectory: string | null;
 }
 
 function sameLocationSources(
@@ -38,7 +46,9 @@ function sameLocationSources(
         other.label === source.label &&
         other.isPrimary === source.isPrimary &&
         other.isLocal === source.isLocal &&
-        other.machine === source.machine
+        other.machine === source.machine &&
+        other.isMac === source.isMac &&
+        other.homeDirectory === source.homeDirectory
       );
     })
   );
@@ -56,6 +66,8 @@ const environmentLocationSourcesAtom = Atom.make((get) =>
         isPrimary,
         isLocal: isPrimary || isDesktopLocalConnectionTarget(presentation.entry.target),
         machine: resolveEnvironmentMachineKind(presentation.serverConfig),
+        isMac: presentation.serverConfig?.environment.platform.os === "darwin",
+        homeDirectory: presentation.serverConfig?.homeDirectory ?? null,
       };
     },
   ),
@@ -74,30 +86,28 @@ export function useEnvironmentLookups() {
     sources.map((source) => [source.environmentId, source.label] as const),
   );
   const projectEnvironmentLocationById = new Map(
-    environments.map((environment) => {
-      const isPrimary = environment.entry.target._tag === "PrimaryConnectionTarget";
-      const isLocal = isPrimary || isDesktopLocalConnectionTarget(environment.entry.target);
-      return [
-        environment.environmentId,
-        {
-          kind: isLocal ? "local" : "remote",
-          label: isPrimary
-            ? gt({ context: "machine location" })`Local`
-            : isLocal
-              ? gt`${{ label: environment.label }} (Local)`
-              : environment.label,
-          machine: resolveEnvironmentMachineKind(environment.serverConfig),
-          name: environment.label,
-          ownDevice: !isPrimary
-            ? null
-            : environment.serverConfig?.environment.platform.os === "darwin" &&
-                isMacPlatform(navigator.platform)
-              ? gt`This Mac`
-              : gt({ context: "machine location" })`Local`,
-          homeDirectory: environment.serverConfig?.homeDirectory ?? null,
-        },
-      ] as const;
-    }),
+    sources.map(
+      (source) =>
+        [
+          source.environmentId,
+          {
+            kind: source.isLocal ? "local" : "remote",
+            label: source.isPrimary
+              ? gt({ context: "machine location" })`Local`
+              : source.isLocal
+                ? gt`${{ label: source.label }} (Local)`
+                : source.label,
+            machine: source.machine,
+            name: source.label,
+            ownDevice: !source.isPrimary
+              ? null
+              : source.isMac && isMacPlatform(navigator.platform)
+                ? gt`This Mac`
+                : gt({ context: "machine location" })`Local`,
+            homeDirectory: source.homeDirectory,
+          },
+        ] as const,
+    ),
   );
   return { environmentLabelById, projectEnvironmentLocationById };
 }

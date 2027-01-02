@@ -61,8 +61,13 @@ import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
-import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import SideThreadPane from "./chat/SideThreadPane";
+import {
+  ThreadDetailsPanelHost,
+  ThreadFilePreviewDialogHost,
+  ThreadRightPanelSurfaceContent,
+  ThreadWorkspaceMutationIdProvider,
+} from "./chat/ThreadWorkspaceReaders";
 import {
   filterNonRolledBackSubagentShells,
   hasAnyThreadSubagents,
@@ -200,7 +205,6 @@ import {
   CloseChatTabContext,
   SecondChatContext,
 } from "./chat/backgroundThread";
-import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   assistantCitationFromLocation,
@@ -251,8 +255,7 @@ import {
   useRightPanelStore,
 } from "../rightPanelStore";
 import { rightPanelHalves, usedRightPanelSurface, type RightPanelHalf } from "../rightPanelSplit";
-import { isPreviewSupportedInRuntime, useThreadPreviewState } from "../previewStateStore";
-import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
+import { isPreviewSupportedInRuntime } from "../previewStateStore";
 import { ThreadPreviewMiniPlayerHost } from "./preview/ThreadPreviewMiniPlayerHost";
 import { useThreadPreviewCanvasSource } from "./preview/threadPreviewMiniPlayerState";
 import {
@@ -436,7 +439,19 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ComposerContextUsage } from "./chat/ComposerContextUsage";
-import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+import { CaptainThreadsPanel } from "./chat/CaptainThreadsPanel";
+import { ThreadDetailsCard } from "./chat/ThreadDetailsCard";
+import { useCaptainActivityStore } from "../captainActivityStore";
+import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import {
+  canRemoveFromCaptain,
+  captainCounts,
+  captainMenuState,
+  composerQuestions,
+  type CaptainCounts,
+} from "@t3tools/client-runtime/state/captain";
+import { useMoveToCaptain } from "../hooks/useMoveToCaptain";
+import { useSetThreadCaptain } from "../hooks/useSetThreadCaptain";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -2262,18 +2277,6 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  const isSideChatPane = embedded && activeThread?.lineage.sideChat === true;
-  // Its parent, in view beside it, already names the machine and folder they share.
-  const stripShowsWorkspace = !isSideChatPane || knownIsGitRepo === true;
-  const showComposerContextStrip =
-    (!embedded || isSideChatPane) &&
-    shouldShowComposerContextStrip({
-      isDraftHeroState,
-      // Classic keeps the branch, worktree and machine row under the composer in every thread:
-      // its layout is built around that row, so the stock opt-in setting does not apply here.
-      persistInActiveThreads: true,
-      hasActiveProject: activeProject !== null && !showProviderSubagentBar,
-    });
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -2866,8 +2869,11 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
+  const isSideChatPane = embedded && activeThread?.lineage.sideChat === true;
+  // Its parent, in view beside it, already names the machine and folder they share.
+  const stripShowsWorkspace = !isSideChatPane || knownIsGitRepo === true;
   const showComposerContextStrip =
-    !embedded &&
+    (!embedded || isSideChatPane) &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
       // Classic keeps the branch, worktree and machine row under the composer in every thread:
@@ -3782,10 +3788,9 @@ export default function ChatView(props: ChatViewProps) {
   });
   // An embedded thread's commands run in its host's terminal, which is the host's checkout.
   const runsOutsideHostCheckout =
-    embedded && (activeThread?.worktreePath ?? null) !== (panelHostShell?.worktreePath ?? null);
-  // A maximized panel covers the terminal drawer the command runs in.
+    embedded && (activeThread?.worktreePath ?? null) !== panelHostWorktreePath;
+  // A panel that fills its split covers the terminal drawer the command runs in.
   const runSideChatShellCommandStable = useStableCallback((command: string) => {
-    if (activeThreadRef) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
     if (rightPanelFillsPane) toggleRightPanelStable();
     runShellCommandStable(command);
   });
@@ -4395,7 +4400,7 @@ export default function ChatView(props: ChatViewProps) {
   const sideChatParentPanel = {
     hostRef: scopeThreadRef(environmentId, threadId),
     openToolDiff: onOpenToolDiffStable,
-    runShellCommand: runShellCommandStable,
+    runShellCommand: runSideChatShellCommandStable,
     focusComposer: scheduleComposerFocusStable,
   };
 
@@ -4819,13 +4824,12 @@ export default function ChatView(props: ChatViewProps) {
                   ) : null}
                   <div
                     ref={draftHeroComposerAnchorRef}
-                    className="relative z-10"
-                    // A named element cuts the composer's blur off from what is behind it.
-                    style={
-                      forceExpandedMobileComposer && isMobileViewport
-                        ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
-                        : undefined
-                    }
+                    className={cn(
+                      "relative z-10",
+                      // Only while the transition runs: the name stops the glass inside from blurring.
+                      forceExpandedMobileComposer &&
+                        "in-data-[mobile-composer-route-transition=true]:[view-transition-name:t3-mobile-composer]",
+                    )}
                   >
                     {activeCaptain !== null && activeThreadRef !== null ? (
                       <CaptainRequests
@@ -5491,6 +5495,24 @@ export default function ChatView(props: ChatViewProps) {
         onConfirm={onConfirmRevertStable}
       />
       {embedded ? null : <LinkPullRequestDialogHost />}
+      {/* A side chat's files open over its parent. A workflow step's thread has no parent chat. */}
+      {!activeThreadRef ||
+      hiddenThread ||
+      (parentPanel && scopedThreadKey(parentPanel.hostRef) !== activeThreadKey) ? null : (
+        <ThreadFilePreviewDialogHost
+          threadRef={activeThreadRef}
+          workspaceRoot={activeWorkspaceRoot}
+          projectName={activeProject?.title ?? null}
+          projectId={activeProject?.id}
+          composerDraftTarget={composerDraftTarget}
+          keybindings={keybindings}
+          availableEditors={availableEditors}
+          pendingSurfaceIds={pendingFileSurfaceIds}
+          onPendingChange={handleFilePendingChangeStable}
+          workspace={threadWorkspace}
+          filesHead={filesHead}
+        />
+      )}
       {embedded || hiddenThread || secondChat || poppedOut ? null : (
         <ThreadHandoffFollower shell={activeThreadShell} />
       )}

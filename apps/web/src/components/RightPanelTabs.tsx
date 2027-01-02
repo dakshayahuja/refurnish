@@ -59,7 +59,6 @@ import {
   type RefObject,
   use,
   useEffect,
-  use,
   useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
@@ -1511,7 +1510,7 @@ export function RightPanelTabs({ ref, split, ...panel }: RightPanelTabsProps) {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open and can add a surface
   useEffect(() => {
-    if (props.open === false || !canAddSurface || backgroundThread || keyOpensTab) return;
+    if (!canAddSurface || backgroundThread || keyOpensTab) return;
     view.document.addEventListener("keydown", onNewSurfaceKeyDown, true);
     // The browser page that forwards the action is in the main window.
     const unsubscribe =
@@ -1520,7 +1519,7 @@ export function RightPanelTabs({ ref, split, ...panel }: RightPanelTabsProps) {
       view.document.removeEventListener("keydown", onNewSurfaceKeyDown, true);
       unsubscribe?.();
     };
-  }, [props.open, canAddSurface, backgroundThread, keyOpensTab, view]);
+  }, [canAddSurface, backgroundThread, keyOpensTab, view]);
 
   const handleAddSurfaceMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const action = surfaceShortcutActionForKey(addSurfaceActions, event.nativeEvent);
@@ -2046,9 +2045,10 @@ export function RightPanelTabs({ ref, split, ...panel }: RightPanelTabsProps) {
           />
         ) : null}
       </div>
+      {/* Positioned for the document panels kept behind the selected tab. */}
       <div
         className={cn(
-          "flex flex-1 flex-col",
+          "relative flex flex-1 flex-col",
           halves.bottomAlone ? "hidden" : halves.both ? "min-h-50" : "min-h-0",
         )}
         style={halves.topStyle}

@@ -397,7 +397,7 @@ it("goes to the side where a chat is open, and types there", async () => {
   // One behind it, from the search.
   await userEvent.click(first);
   await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
-  await userEvent.keyboard("Thread beta");
+  await userEvent.fill(page.getByRole("dialog").getByRole("combobox"), "Thread beta");
   await userEvent.click(page.getByRole("option", { name: /Thread beta/ }).first());
   await expect.poll(secondTitle).toBe("Thread beta");
   await expect.element(second).toHaveFocus();

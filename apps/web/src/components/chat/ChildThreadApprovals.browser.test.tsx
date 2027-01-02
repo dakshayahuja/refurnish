@@ -59,7 +59,10 @@ it("shows a failed decision and clears the error when the user retries", async (
 
 it("opens by itself, and folds to the name of the chat that asks", async () => {
   const thread = setup();
-  await using screen = await render(<ChildThreadApprovals threadRef={thread} />);
+  const opened: string[] = [];
+  await using screen = await render(
+    <ChildThreadApprovals threadRef={thread} onOpenThread={(threadId) => opened.push(threadId)} />,
+  );
   const approve = screen.getByRole("button", { name: "Approve", exact: true });
   const face = screen.getByRole("button", { name: "Approval from Compile task" });
   await expect.element(approve).toBeVisible();
@@ -67,4 +70,6 @@ it("opens by itself, and folds to the name of the chat that asks", async () => {
   await expect.element(approve).not.toBeInTheDocument();
   await face.click();
   await expect.element(approve).toBeVisible();
+  await screen.getByRole("button", { name: "Open Compile task" }).click();
+  expect(opened).toEqual(["child"]);
 });

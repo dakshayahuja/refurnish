@@ -1,7 +1,8 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { use, useEffect, useEffectEvent } from "react";
 
 import { restoreFocusOnThreadEnter } from "../../lib/terminalFocus";
+import { canReturnFocusTo, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { BackgroundThreadContext } from "./backgroundThread";
 
 /** Restores thread focus as soon as the composer mounts. */
@@ -21,7 +22,7 @@ export function useFocusComposerOnThreadOpen(
     return restoreFocusOnThreadEnter(threadRef, {
       root,
       unused: isUnused(),
-      focusComposer: () => {
+      focusComposer: (sideChatId) => {
         // Keep focus on a sidebar rename input or the draft project picker trigger.
         const active = root.ownerDocument.activeElement;
         if (active?.matches("[data-sidebar-row] input, [data-draft-project-trigger]")) return;

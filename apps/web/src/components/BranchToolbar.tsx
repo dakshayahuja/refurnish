@@ -176,6 +176,7 @@ interface BranchToolbarProps {
   onComposerFocusRequest?: () => void;
   /** Shown first in the composer strip. */
   leading?: ReactNode;
+  composerTarget?: ComposerThreadTarget | undefined;
   /** Actions for this panel row, or the controls at the end of the composer strip. */
   trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];

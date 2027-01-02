@@ -1,8 +1,5 @@
-import type {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderOptionSelection,
-} from "@t3tools/contracts";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 import { memo, useState } from "react";
 import { CheckIcon, StarIcon } from "~/classicIcons";
@@ -12,6 +9,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import type { ModelEffort } from "./modelEffort";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ModelRowEffort } from "./ModelRowEffort";

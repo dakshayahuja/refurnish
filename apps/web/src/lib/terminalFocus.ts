@@ -144,7 +144,7 @@ export function restoreFocusOnThreadEnter(
   threadRef: ScopedThreadRef,
   content: {
     readonly root: HTMLElement;
-    readonly focusComposer: () => void;
+    readonly focusComposer: (sideChatId?: string) => void;
     readonly unused?: boolean;
   },
 ): () => void {

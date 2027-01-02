@@ -44,8 +44,8 @@ import type {
   ProjectId,
   RuntimeRequestId,
   ThreadId,
-  ProviderOptionSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
 import {
   type ChatAttachment as ContractChatAttachment,
   type ChatFileAttachment,

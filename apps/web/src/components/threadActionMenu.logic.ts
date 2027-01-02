@@ -562,6 +562,9 @@ function buildThreadMenuItems(
     status,
     [
       ...(headerOnly?.open ?? []),
+      ...(state.branch
+        ? [{ ...newThreadOnBranchItem(state.branch, resolve), icon: "message-square-plus" }]
+        : []),
       ...(state.canPopout
         ? [
             {
@@ -587,6 +590,7 @@ function buildThreadMenuItems(
         },
         organize,
       ),
+      ...captainMenuItems(state, resolve),
       ...(state.canShareWithGuest
         ? [
             {

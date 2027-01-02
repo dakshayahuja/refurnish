@@ -1,10 +1,9 @@
-import {
-  AuthProvidersManageScope,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-  type UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   type LimitPace,
   type LimitPoolMember,
@@ -43,7 +42,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
-import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
+import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -372,6 +371,8 @@ interface ContextReading {
   readonly tick: number | null;
   readonly tokens: string;
   readonly label: string;
+  /** The label with the tooltip's details, which NVDA browse mode does not read on its own. */
+  readonly name: string;
 }
 
 export function contextReading(
@@ -390,24 +391,36 @@ export function contextReading(
       ? (threshold / maxTokens) * 100
       : null;
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
-  if (maxTokens === null) {
-    return {
-      used,
-      tick,
-      tokens: usedTokens,
-      label: gt`Context: ${{ usedTokens }} tokens used`,
-    };
-  }
-  const max = formatContextWindowTokens(maxTokens, locale);
-  return {
-    used,
-    tick,
-    tokens: `${usedTokens} / ${max}`,
-    label:
-      used !== null
+  const max = maxTokens === null ? null : formatContextWindowTokens(maxTokens, locale);
+  const label =
+    max === null
+      ? gt`Context: ${{ usedTokens }} tokens used`
+      : used !== null
         ? gt`Context: ${{ used: usedTokens }} / ${{ max }} tokens, ${{ percent: Math.round(used) }}% used`
-        : gt`Context: ${{ used: usedTokens }} / ${{ max }} tokens used`,
-  };
+        : gt`Context: ${{ used: usedTokens }} / ${{ max }} tokens used`;
+  const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
+  const name = [
+    label,
+    inputTokens !== null
+      ? gt`Input: ${{ tokens: formatContextWindowTokens(inputTokens, locale) }}`
+      : null,
+    inputTokens !== null && cachedInputTokens !== null && cachedInputTokens > 0
+      ? gt({
+          context: "input tokens read from the cache",
+        })`Cached: ${{ tokens: formatContextWindowTokens(cachedInputTokens, locale) }}`
+      : null,
+    outputTokens !== null
+      ? gt`Output: ${{ tokens: formatContextWindowTokens(outputTokens, locale) }}`
+      : null,
+    threshold !== null && threshold > 0
+      ? gt({
+          context: "token count at which the context is compacted automatically",
+        })`Compacts at ${{ tokens: formatContextWindowTokens(threshold, locale) }}`
+      : null,
+  ]
+    .filter((detail) => detail !== null)
+    .join(". ");
+  return { used, tick, tokens: max === null ? usedTokens : `${usedTokens} / ${max}`, label, name };
 }
 
 /** The bar and the tokens beside it. */
@@ -576,7 +589,7 @@ export function ThreadDetailsContext({
       <div className="flex min-w-0 items-center gap-1">
         <Tooltip>
           <TooltipTrigger
-            aria-label={reading.label}
+            aria-label={reading.name}
             render={
               <ThreadDetailsControl
                 part="row"
@@ -592,7 +605,7 @@ export function ThreadDetailsContext({
             </span>
             <ContextMeter reading={reading} />
           </TooltipTrigger>
-          <TooltipPopup side="left" sideOffset={12}>
+          <TooltipPopup side="left" sideOffset={12} describesTrigger={false}>
             <ContextNumbers usage={usage} label={reading.label} />
           </TooltipPopup>
         </Tooltip>
