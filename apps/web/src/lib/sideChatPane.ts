@@ -17,9 +17,13 @@ import { isElementOfAnyWindow } from "./ownerWindow";
 import { openPanelInPlace, rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 import { isThreadPoppedOut } from "../threadPopoutStore";
 
-/** Whether an event started in the side chat pane (`data-side-chat-pane`), which the main chat ignores. */
+/** The side chat pane (`data-side-chat-pane`) an event started in. A split panel shows two. */
+export const sideChatPaneOf = (target: EventTarget | null) =>
+  isElementOfAnyWindow(target) ? target.closest("[data-side-chat-pane]") : null;
+
+/** Whether an event started in a side chat pane, which the main chat ignores. */
 export function isInSideChatPane(target: EventTarget | null): boolean {
-  return isElementOfAnyWindow(target) && target.closest("[data-side-chat-pane]") !== null;
+  return sideChatPaneOf(target) !== null;
 }
 
 /**

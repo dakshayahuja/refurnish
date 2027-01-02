@@ -85,9 +85,20 @@ function trackPopupOwner(target: EventTarget | null) {
 
 const onPopupOwnerEvent = (event: Event) => trackPopupOwner(event.target);
 
-/** Whether a key event belongs to a side chat: pressed in its pane or in a popup it opened. */
-export function isSideChatShortcutTarget(target: EventTarget | null): boolean {
-  return sideChatOwnerFor(target) !== null;
+/**
+ * Whether a key event belongs to this chat, as a side chat or as a main one: a side chat's keys are
+ * those pressed in its pane or in a popup it opened.
+ */
+export function isChatShortcutTarget(
+  target: EventTarget | null,
+  threadId: string,
+  embedded: boolean,
+): boolean {
+  const owner = sideChatOwnerFor(target)?.getAttribute("data-side-chat-pane");
+  // A workflow's one pane has no thread in its mark.
+  return embedded
+    ? owner === threadId || owner === "" || owner === "true"
+    : owner === undefined || owner === null;
 }
 
 /**

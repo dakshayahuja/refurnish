@@ -85,7 +85,7 @@ import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread
 import { isInsideRestingComposerControlScope } from "./composerEventScope";
 import { isComposerBehindModal } from "./composerFocusRedirect";
 import { isEditableFocused } from "../../lib/editableFocus";
-import { isSideChatCommandTarget, isSideChatShortcutTarget } from "./useChatShortcuts";
+import { isChatShortcutTarget, isSideChatCommandTarget } from "./useChatShortcuts";
 import { useStableCallback } from "../../hooks/useStableCallback";
 
 export interface QueuedMessageStashMove {
@@ -980,10 +980,17 @@ export function useComposerStash(input: {
         view,
         context: readShortcutContext,
         // A side chat's composer claims the keys pressed in its pane or its popups; the main one takes the rest.
-        when: (event) => isSideChatShortcutTarget(event.target) === embedded,
+        when: (event) => isChatShortcutTarget(event.target, routeThreadRef.threadId, embedded),
       },
     );
-  }, [embedded, hiddenThread, handleStashShortcut, readShortcutContext, view]);
+  }, [
+    embedded,
+    hiddenThread,
+    handleStashShortcut,
+    readShortcutContext,
+    routeThreadRef.threadId,
+    view,
+  ]);
 
   return {
     stashQueue,
