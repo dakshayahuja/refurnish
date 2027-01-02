@@ -29,6 +29,15 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 - Each side has its own **+** button. Closing the last tab of a side ends the split, and **Close split** puts all tabs on one side.
 - Each chat has its own side panel, terminal and thread details.
 
+**Two side chats at once**
+
+- Drag a side chat's tab to the lower part of the side panel, or right-click it and choose **Move to bottom**. The panel splits into a top and a bottom half, and each half has its own tabs. With three side chats, two share one half.
+- Drag a tab to the other half to move it, or use **Move to top** and **Move to bottom**. Drag the line between the halves to resize them, and double-click it to make them equal.
+- Typing, paste and shortcuts go to the side chat you used last. The open tab of the other half is dimmed.
+- A half closes with its last tab. Each main chat remembers its own split.
+- Only side chats go to the bottom. Terminals, diffs, files and browser pages stay in the top half.
+- In a low window there is no room for two, so the panel shows one side chat at a time, with all tabs in one row. The split comes back when there is room.
+
 **Usage limits**
 
 - The sidebar shows limits under Settled, in place of the limit warning. With several accounts, the row shows the one with the most left. Hover over it to see what is left and when it resets for every account. If an account is on pace to run out before its reset, the card also shows about when.
