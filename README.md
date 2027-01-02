@@ -22,7 +22,11 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 
 **Two chats in one window**
 
-- **Split right** and **Split down** in the same menu show two chats together. You can also drop a tab on the right or bottom edge.
+- **Split right** and **Split down** in the same menu move a chat to a second side. You can also drop a tab on the right or bottom edge.
+- Each side has its own tabs, so you can keep some chats on the left and others on the right. A click on a tab changes only its own side. The open tab of the side you are not using is dimmed.
+- Drag a tab to the other side, or use **Move to the other side** in its menu. A chat's terminals move with it.
+- The sidebar, the shortcuts and your typing go to the side you used last. A chat that is already open is shown on its own side.
+- Each side has its own **+** button. Closing the last tab of a side ends the split, and **Close split** puts all tabs on one side.
 - Each chat has its own side panel, terminal and thread details.
 
 **Usage limits**
