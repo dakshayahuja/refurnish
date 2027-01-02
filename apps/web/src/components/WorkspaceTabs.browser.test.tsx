@@ -24,6 +24,7 @@ import {
   ENVIRONMENT_ID,
   dispatchedCommands,
   installFakeEnvironment,
+  publishDeleted,
   publishSettled,
   publishThread,
   threadWithHistory,
@@ -613,8 +614,8 @@ it("takes a chat dragged from the sidebar as a tab where it is dropped", async (
         clientY,
       }),
     );
-  const drag = async (over: string, share: number) => {
-    const to = tab(over).element().closest("[data-workspace-tab]")!.getBoundingClientRect();
+  const drag = async (over: string, share: number, tabOf = tab) => {
+    const to = tabOf(over).element().closest("[data-workspace-tab]")!.getBoundingClientRect();
     const point = [to.left + to.width * share, to.top + 10] as const;
     fire("pointerdown", from.x + 20, from.y + 10);
     fire("pointermove", from.x + 40, from.y + 10);
@@ -635,6 +636,13 @@ it("takes a chat dragged from the sidebar as a tab where it is dropped", async (
   // One that is open already moves.
   await drag("Thread beta", 0.8);
   await expect.poll(tabNames).toEqual(["Thread alpha", "Thread beta", "Thread gamma"]);
+
+  // Each side of a split takes its own.
+  await rowMenu("alpha", "Split right");
+  await expect.poll(secondTitle).toBe("Thread alpha");
+  await drag("Thread alpha", 0.2, secondTab);
+  await expect.poll(secondTabs).toEqual(["Thread gamma", "Thread alpha"]);
+  expect([tabNames(), secondTitle()]).toEqual([["Thread beta"], "Thread alpha"]);
 });
 
 it("closes the chat last used with the keyboard and brings it back", async () => {
@@ -691,6 +699,15 @@ it("opens the new tab menu with the keyboard, also with a side panel open and fr
   if (!isMacPlatform(navigator.platform)) return;
   await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
   await expect.element(menuItem).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+
+  // In a split it is the menu of the side in use.
+  await rowMenu("beta", "Split right");
+  await expect.element(secondChat().getByTestId("composer-editor")).toHaveFocus();
+  await userEvent.keyboard("{ControlOrMeta>}t{/ControlOrMeta}");
+  const plus = (bar: ReturnType<typeof nav>) => bar.getByRole("button", { name: "New tab" });
+  await expect.element(plus(secondNav())).toHaveAttribute("aria-expanded", "true");
+  await expect.element(plus(nav())).toHaveAttribute("aria-expanded", "false");
 });
 
 it("goes to a tab by its number, also from a terminal, and on the side in use", async () => {
@@ -960,6 +977,42 @@ it("ends the split with the last tab of either side", async () => {
   await expect.poll(tabNames).toEqual(["Thread beta"]);
   expect(secondTitle()).toBeNull();
   expect(path(app)).toBe("beta");
+});
+
+it("keeps the chat in use when the split closes", async () => {
+  await using app = await openApp();
+  await rowMenu("beta", "Split right");
+  await expect.poll(secondTitle).toBe("Thread beta");
+  await newTerminal();
+  await expect.poll(() => path(app)).toBe("alpha");
+  await userEvent.click(secondNav().getByRole("button", { name: "Move below" }));
+  await expect.poll(splitSide).toBe("down");
+  expect(path(app)).toBe("alpha");
+  await userEvent.click(secondNav().getByRole("button", { name: "Close split" }));
+  await expect.poll(splitSide).toBeUndefined();
+  expect([activeTab(), path(app)]).toEqual(["Terminal 1", "alpha"]);
+  // The store names the same tab, so closing another one leaves it on screen.
+  await userEvent.click(nav().getByRole("button", { name: "Close Thread beta" }));
+  await expect.poll(tabNames).toEqual(["Thread alpha", "Terminal 1"]);
+  expect([activeTab(), path(app)]).toEqual(["Terminal 1", "alpha"]);
+});
+
+it.each(["in use", "not in use"])("drops a deleted chat's tabs on the side %s", async (use) => {
+  await using app = await openApp();
+  await rowMenu("beta", "Split right");
+  await clickRow("gamma");
+  await expect.poll(secondTitle).toBe("Thread gamma");
+  await userEvent.click(secondNav().getByRole("button", { name: "New tab" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "New terminal" }));
+  await expect.poll(secondTabs).toEqual(["Thread beta", "Thread gamma", "Terminal 1"]);
+  await userEvent.click(secondTab("Thread gamma"));
+  await expect.poll(secondTitle).toBe("Thread gamma");
+  if (use === "not in use") await userEvent.click(tab("Thread alpha"));
+  await expect.poll(() => path(app)).toBe(use === "in use" ? "gamma" : "alpha");
+  await act(() => publishDeleted("gamma"));
+  await expect.poll(secondTabs).toEqual(["Thread beta"]);
+  await expect.poll(secondTitle).toBe("Thread beta");
+  await expect.poll(() => path(app)).toBe(use === "in use" ? "beta" : "alpha");
 });
 
 it("opens an existing chat from the sidebar menu and from the search", async () => {

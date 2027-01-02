@@ -32,7 +32,7 @@ import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
 import { workspaceChatRoute } from "../lib/workspaceChatRoute";
-import { closeChatTab, shownTab, useWorkspaceTabsStore } from "../workspaceTabsStore";
+import { closeThreadTabs, shownTab, useWorkspaceTabsStore } from "../workspaceTabsStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -309,7 +309,7 @@ function ThreadPane({
     if (renderState === "missing") {
       const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
       clearPendingFileDropsForThread(target.threadRef);
-      closeChatTab(target.threadRef);
+      closeThreadTabs(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
       if (routed && !background && !navigating) {
         const tabs = useWorkspaceTabsStore.getState();

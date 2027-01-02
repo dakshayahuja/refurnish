@@ -3,6 +3,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type SyntheticEvent,
   useEffect,
   useRef,
   useState,
@@ -39,6 +40,10 @@ export function WorkspaceSplit({
   readonly children: ReactNode;
 }) {
   const gt = useGT();
+  // The split's own buttons lie on this side, but act on both.
+  const takeUse = ({ target }: SyntheticEvent) => {
+    if (!(target instanceof Element && target.closest("[data-split-controls]"))) onUse();
+  };
   const [pane, setPane] = useState<HTMLElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the pane, since each chat's controls are fixed to the window's edges
   useEffect(() => {
@@ -61,8 +66,8 @@ export function WorkspaceSplit({
       aria-label={gt`Second chat`}
       data-workspace-split={sideBySide ? "right" : "down"}
       style={{ flexBasis: `${split.size}%` }}
-      onPointerDownCapture={onUse}
-      onFocusCapture={onUse}
+      onPointerDownCapture={takeUse}
+      onFocusCapture={takeUse}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 grow-0 flex-col border-border bg-background",
         sideBySide ? "border-s" : "border-t",

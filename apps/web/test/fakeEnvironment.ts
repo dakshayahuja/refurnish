@@ -723,6 +723,22 @@ export function publishSettled(id: string): void {
   publishSnapshots();
 }
 
+/** Tells the app that this thread was deleted. */
+export function publishDeleted(id: string): void {
+  threads = threads.map((thread) => (thread.id === id ? { ...thread, deleted: true } : thread));
+  publishSnapshots();
+  const thread = threads.find((candidate) => candidate.id === id);
+  const subscriber = threadSubscribers.get(id);
+  if (!thread || !subscriber) return;
+  Effect.runSync(
+    Queue.offer(subscriber, {
+      kind: "snapshot",
+      snapshotSequence: sequence,
+      projection: projectionOf(thread),
+    }),
+  );
+}
+
 /** Tells the app about a thread that started meanwhile. */
 export function publishThread(thread: FakeThread): void {
   threads = [...threads, thread];

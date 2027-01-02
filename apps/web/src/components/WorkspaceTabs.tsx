@@ -781,6 +781,7 @@ function SplitControls({
     <div
       role="group"
       aria-label={gt`Split`}
+      data-split-controls=""
       className="ms-auto flex shrink-0 items-center gap-0.5 ps-2"
     >
       {makesRoom ? null : (

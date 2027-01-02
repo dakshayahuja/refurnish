@@ -114,7 +114,7 @@ interface WorkspaceTabsState {
     direction: SplitDirection,
   ) => void;
   readonly changeSplit: (change: Partial<WorkspaceSplit>) => void;
-  /** Puts all tabs on one side. */
+  /** Puts all tabs on one side, and keeps what the side in use shows. */
   readonly closeSplit: () => void;
   /** Shows a tab on the other side, before `beforeId` or last, with its thread's other tabs. */
   readonly moveToSide: (id: string, second: boolean, beforeId?: string | null) => void;
@@ -380,7 +380,12 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>()(
             ? {}
             : { split: { ...split, ...change, size: clampSplitSize(change.size ?? split.size) } },
         ),
-      closeSplit: () => set((state) => withBothSides({ ...state, split: null })),
+      closeSplit: () =>
+        set((state) => {
+          const shown = shownTab(state, state.secondUsed);
+          const recentIds = shown ? touched(state.recentIds, shown.id) : state.recentIds;
+          return withBothSides({ ...state, recentIds, split: null });
+        }),
       moveToSide: (id, second, beforeId = null) =>
         set((state) => {
           const tab = state.tabs.find((entry) => entry.id === id);
@@ -580,12 +585,13 @@ export function keepUsedChat(ref: ScopedThreadRef) {
   else if (main !== null) keepTab(chatTabId(main.threadKey));
 }
 
-/** For a thread that is gone. */
-export function closeChatTab(ref: ScopedThreadRef) {
-  const id = chatTabId(scopedThreadKey(ref));
-  useWorkspaceTabsStore.getState().closeTabs([id]);
+/** Closes the tabs of a thread that is gone. */
+export function closeThreadTabs(ref: ScopedThreadRef) {
+  const threadKey = scopedThreadKey(ref);
+  const { tabs, closeTabs } = useWorkspaceTabsStore.getState();
+  closeTabs(tabs.filter((tab) => tab.threadKey === threadKey).map((tab) => tab.id));
   useWorkspaceTabsStore.setState(({ closed }) => ({
-    closed: closed.filter(({ tab }) => tab.id !== id),
+    closed: closed.filter(({ tab }) => tab.threadKey !== threadKey),
   }));
 }
 
