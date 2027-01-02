@@ -63,8 +63,8 @@ export interface SideDrop {
 /** Covers the other side of a split while a tab is dragged, and marks where the tab would go. */
 export function SideDropArea({
   strip,
-  bounds = strip.parentElement!.getBoundingClientRect(),
-  label = <T>Move to this side</T>,
+  bounds,
+  label,
   onDrop,
 }: {
   /** The other side's tabs, at the top of that side. */
@@ -82,14 +82,16 @@ export function SideDropArea({
   return (
     <DropCover
       data-side-drop=""
-      bounds={bounds}
+      bounds={bounds ?? strip.parentElement!.getBoundingClientRect()}
       onPointerMove={(event) => change({ x: event.clientX, y: event.clientY })}
       onPointerLeave={() => change(null)}
     >
       <div className="relative" style={{ height: strip.offsetHeight }}>
         {spot === null ? null : <TabDropMark left={spot.left} />}
       </div>
-      {point === null || spot !== null ? null : <DropMark className="inset-1">{label}</DropMark>}
+      {point === null || spot !== null ? null : (
+        <DropMark className="inset-1">{label ?? <T>Move to this side</T>}</DropMark>
+      )}
     </DropCover>
   );
 }

@@ -1290,7 +1290,7 @@ function RightPanelTab(
 }
 
 export function RightPanelTabs({ ref, split, ...panel }: RightPanelTabsProps) {
-  const halves = useRightPanelHalves(split, panel);
+  const { setBar: setHalvesBar, ...halves } = useRightPanelHalves(split, panel);
   // All but the lower half knows only the tabs of the upper strip.
   const props = {
     ...panel,
@@ -1830,7 +1830,7 @@ export function RightPanelTabs({ ref, split, ...panel }: RightPanelTabsProps) {
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
-        ref={halves.setBar}
+        ref={setHalvesBar}
         data-side-unused={halves.both && halves.bottomUsed ? "" : undefined}
         onPointerDownCapture={halves.useTop}
         onFocusCapture={halves.useTop}
