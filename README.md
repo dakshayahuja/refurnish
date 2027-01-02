@@ -1,12 +1,12 @@
 # Alcove
 
-An unofficial custom frontend for the [T3 Code](https://t3.codes) desktop app, built on [refurnish](https://github.com/maria-rcks/refurnish) by Maria. Your threads, agents and settings stay as they are.
+An unofficial custom frontend for the [T3 Code](https://t3.codes) desktop app, with the design of [refurnish](https://github.com/maria-rcks/refurnish) by Maria. Your threads, agents and settings stay as they are.
 
 Alcove is based on T3 Code's source code, but it is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
 
 ## What Alcove adds
 
-Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria. The branch `main` is a recent version of refurnish with the changes below on top, and `refurnish` is a copy of the version it is built on. Everything from [About refurnish](#about-refurnish) on is Maria's README, so `main` there means the branch in Maria's repository.
+Alcove sits directly on a nightly version of T3 Code. One commit on top of that version holds the design of [refurnish](https://github.com/maria-rcks/refurnish) by Maria, and the changes below come after that. This way Alcove can take new versions of T3 Code without waiting for refurnish, and new design work from refurnish when there is some. Each version is made and tested for the nightly it sits on, so use it with that version of the app. Everything from [About refurnish](#about-refurnish) on is Maria's README, so `main` there means the branch in Maria's repository.
 
 **Tabs**
 
@@ -57,7 +57,7 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 **A chat's menu**
 
 - It is shorter. **Open**, **Copy** and **Move** hold the new tab, splits and pop-out window, the things to copy, and the moves to another project or machine.
-- With captains on, it also has **Make captain** and **Move to** a captain. Captains themselves come with refurnish. T3 Code hides the setting: type `i love slop` in the search box of Settings, then turn on **Labs > T3 Captains**.
+- With captains on, it also has **Make captain** and **Move to** a captain. Captains themselves are part of T3 Code, which hides the setting: type `i love slop` in the search box of Settings, then turn on **Labs > T3 Captains**.
 
 **New thread in…**
 
@@ -90,8 +90,8 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 
 | Project                                                                                                                | What Alcove takes from it                                                     |
 | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [refurnish](https://github.com/maria-rcks/refurnish) by Maria                                                          | The base that everything here is built on                                     |
-| [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools, Inc.                                                       | The original app and its web interface                                        |
+| [refurnish](https://github.com/maria-rcks/refurnish) by Maria                                                          | The design that everything here is built on                                   |
+| [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools, Inc.                                                       | The app and the web interface that Alcove sits on                             |
 | [Keshav's custom frontend](https://github.com/keshav-exe/t3code-custom-frontend)                                       | The settled days, recent models, edit box, table frame and taller message box |
 | [Better T3](https://github.com/paolo-auletta/better-t3) and [T3 Usage Card](https://github.com/augiefra/t3-usage-card) | The idea for the run-out time                                                 |
 | [Deepusleepy's model picker](https://github.com/Deepusleepy/t3code/tree/feat/model-picker-redesign)                    | The idea for the effort bars                                                  |
