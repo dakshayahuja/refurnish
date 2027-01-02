@@ -9,7 +9,18 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { useClosedViewStore } from "./closedViewStore";
-import { createTabMergedStorage } from "./lib/storage";
+import { resolveStorage } from "./lib/storage";
+import {
+  keepHalfInUse,
+  movedToHalf,
+  restoredBottom,
+  settleHalves,
+  shownInItsHalf,
+  usedRightPanelSurface,
+  withHalfInUse,
+  type RightPanelBottom,
+  type RightPanelHalf,
+} from "./rightPanelSplit";
 import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -172,6 +183,7 @@ export interface ThreadRightPanelState {
   surfaces: RightPanelSurface[];
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
+  bottom?: RightPanelBottom;
   proactiveDiffTurnId?: RunId;
   proactiveSubagentsKey?: string;
   proactivePullRequestsKey?: string;
@@ -301,6 +313,15 @@ interface RightPanelStoreState {
   closeAllSurfaces: (ref: ScopedThreadRef) => void;
   moveSurface: (ref: ScopedThreadRef, surfaceId: string, toIndex: number) => void;
   moveSurfaces: (ref: ScopedThreadRef, surfaceIds: readonly string[], targetId: string) => void;
+  /** Splits the panel for the first side chat moved to the bottom. */
+  moveToHalf: (
+    ref: ScopedThreadRef,
+    surfaceIds: readonly string[],
+    half: RightPanelHalf,
+    beforeId?: string | null,
+  ) => void;
+  takeHalf: (ref: ScopedThreadRef, half: RightPanelHalf) => void;
+  resizeBottom: (ref: ScopedThreadRef, size: number) => void;
   reconcileBrowserSurfaces: (
     ref: ScopedThreadRef,
     tabIds: readonly string[],
@@ -531,7 +552,7 @@ const upsertSurface = (
   surfaces: current.surfaces.some((entry) => entry.id === surface.id)
     ? current.surfaces
     : [...current.surfaces, surface],
-  activeSurfaceId: activate ? surface.id : current.activeSurfaceId,
+  ...(activate && shownInItsHalf(current, surface.id)),
 });
 
 const updateThreadStateMap = (
@@ -540,7 +561,7 @@ const updateThreadStateMap = (
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
 ): Record<string, ThreadRightPanelState> => {
   const current = byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
-  const next = updater(current);
+  const next = settleHalves(current, updater(current));
   if (
     !next.isOpen &&
     next.activeSurfaceId === null &&
@@ -618,7 +639,7 @@ const automaticUpdate = (
   threadKey: string,
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
 ): Partial<RightPanelStoreState> => ({
-  ...updateThread(state, threadKey, updater),
+  ...updateThread(state, threadKey, (current) => keepHalfInUse(current, updater(current))),
 });
 
 // A side chat pane has no panel of its own, so its panel actions open in its parent's panel.
@@ -818,7 +839,7 @@ const withoutTerminal = (
 
 const activated = (current: ThreadRightPanelState, surfaceId: string): ThreadRightPanelState =>
   current.surfaces.some((surface) => surface.id === surfaceId)
-    ? { ...current, isOpen: true, activeSurfaceId: surfaceId }
+    ? { ...current, isOpen: true, ...shownInItsHalf(current, surfaceId) }
     : current;
 
 const closeAction = (
@@ -1041,6 +1062,7 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                       }
                     : {}),
                   ...(validThreadState?.maximized === true ? { maximized: true as const } : {}),
+                  ...restoredBottom(validThreadState?.bottom, surfaces, activeSurfaceId),
                 },
               ];
             }),
@@ -1424,7 +1446,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return {
               ...current,
               isOpen: true,
-              activeSurfaceId: surface.id,
+              ...shownInItsHalf(current, surface.id),
               surfaces: existing
                 ? withoutStandaloneExplorer.map((entry) =>
                     entry.id === surface.id ? surface : entry,
@@ -1499,7 +1521,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 ? []
                 : [surface];
             });
-            return { ...current, isOpen: true, activeSurfaceId: target.id, surfaces };
+            return { ...current, isOpen: true, ...shownInItsHalf(current, target.id), surfaces };
           }),
         ),
       openAttachment: (ref, attachment) =>
@@ -1525,7 +1547,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           userAction(state, scopedThreadKey(ref), (current) => ({
             ...current,
             isOpen: true,
-            activeSurfaceId: surfaceId,
+            ...shownInItsHalf(current, surfaceId),
             surfaces: current.surfaces.map((surface) => {
               if (surface.id !== surfaceId || surface.kind !== "terminal") return surface;
               const { splitDirection: _splitDirection, ...baseSurface } = surface;
@@ -1544,7 +1566,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => ({
             ...current,
-            activeSurfaceId: surfaceId,
+            ...shownInItsHalf(current, surfaceId),
             surfaces: current.surfaces.map((surface) =>
               surface.id === surfaceId &&
               surface.kind === "terminal" &&
@@ -1644,6 +1666,27 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             surfaces.splice(insertIndex, 0, ...moving);
             return { ...current, surfaces };
           }),
+        ),
+      moveToHalf: (ref, surfaceIds, half, beforeId = null) =>
+        set((state) =>
+          updateThread(state, scopedThreadKey(ref), (current) =>
+            movedToHalf(current, surfaceIds, half, beforeId),
+          ),
+        ),
+      takeHalf: (ref, half) => {
+        const state = get();
+        const next = updateThread(state, scopedThreadKey(ref), (current) =>
+          withHalfInUse(current, half),
+        );
+        if (next.byThreadKey !== state.byThreadKey) set(next);
+      },
+      resizeBottom: (ref, size) =>
+        set((state) =>
+          updateThread(state, scopedThreadKey(ref), (current) =>
+            current.bottom === undefined
+              ? current
+              : { ...current, bottom: { ...current.bottom, size } },
+          ),
         ),
       reconcileBrowserSurfaces: (ref, tabIds, hiddenTabIds, openerTabIds) => {
         const state = get();
@@ -1997,4 +2040,13 @@ export function selectSelectedRightPanelSurface(
 ): RightPanelSurface | null {
   const state = selectThreadRightPanelState(byThreadKey, ref);
   return state.surfaces.find((surface) => surface.id === state.activeSurfaceId) ?? null;
+}
+
+/** The open panel's tab the user was in last, in whichever half. */
+export function selectUsedRightPanelSurface(
+  byThreadKey: Record<string, ThreadRightPanelState>,
+  ref: ScopedThreadRef | null | undefined,
+): RightPanelSurface | null {
+  const state = selectThreadRightPanelState(byThreadKey, ref);
+  return state.isOpen ? usedRightPanelSurface(state) : null;
 }
