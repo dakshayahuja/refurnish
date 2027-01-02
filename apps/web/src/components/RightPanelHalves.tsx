@@ -160,9 +160,8 @@ export function useRightPanelHalves(
     dropArea:
       dragged === null ? null : dragged.strip === null ? (
         <SplitDropArea
-          downOnly
           bounds={dragged.bounds}
-          onEdge={(edge) => onDrop(edge === null ? null : { beforeId: null })}
+          onDown={(isDown) => onDrop(isDown ? { beforeId: null } : null)}
         />
       ) : (
         <SideDropArea

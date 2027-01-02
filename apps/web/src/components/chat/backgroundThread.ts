@@ -7,7 +7,7 @@ import { createContext, useEffect, useState } from "react";
  */
 export const BackgroundThreadContext = createContext(false);
 
-/** True only for a thread kept mounted out of sight under Settings or Usage. */
+/** True only for a thread kept mounted out of sight: under Settings or Usage, or behind a focused split. */
 export const HiddenThreadContext = createContext(false);
 
 /** Closes the workspace tab of the chat it is given to. Null where chats have no tabs. */
@@ -15,3 +15,6 @@ export const CloseChatTabContext = createContext<(() => void) | null>(null);
 
 /** True for the chat of a split that the route does not name. */
 export const SecondChatContext = createContext(false);
+
+/** True in a split too narrow for a chat and its side panel, which then takes the chat's place. */
+export const NarrowPaneContext = createContext(false);

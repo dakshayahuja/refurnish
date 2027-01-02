@@ -313,7 +313,7 @@ function ThreadPane({
       // A navigation under way, such as archive opening the project's draft, is not replaced.
       if (routed && !background && !navigating) {
         const tabs = useWorkspaceTabsStore.getState();
-        const next = beside ? shownTab(tabs, tabs.secondUsed) : undefined;
+        const next = beside ? shownTab(tabs, tabs.usedPane) : undefined;
         const route = next === undefined ? null : workspaceChatRoute(next.threadKey);
         void navigate({ ...(route ?? { to: "/" }), replace: true });
       }

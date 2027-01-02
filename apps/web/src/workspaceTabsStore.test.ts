@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
+import { panesOf } from "./workspaceLayout";
 import {
   chatTabId,
   enterPanelTab,
@@ -12,7 +13,7 @@ import {
   MAX_CHAT_TABS,
   panelTabId,
   shownTab,
-  sideTabs,
+  paneTabs,
   takeClosedChat,
   useWorkspaceTabsStore,
 } from "./workspaceTabsStore";
@@ -42,8 +43,9 @@ describe("workspace tabs", () => {
       tabs: [],
       recentIds: [],
       panelViews: [],
-      split: null,
-      secondUsed: false,
+      layout: 0,
+      usedPane: 0,
+      zoomed: false,
       main: null,
       closed: [],
     });
@@ -214,10 +216,10 @@ describe("workspace tabs", () => {
     show(id, draft);
   };
   const sides = () =>
-    [false, true].map((second) =>
-      sideTabs(store().tabs, second).map((tab) => (tab.kind === "chat" ? tab.title : "panel")),
+    panesOf(store().layout).map((pane) =>
+      paneTabs(store().tabs, pane).map((tab) => (tab.kind === "chat" ? tab.title : "panel")),
     );
-  const shown = () => [false, true].map((second) => shownTab(store(), second)?.threadKey);
+  const shown = () => panesOf(store().layout).map((pane) => shownTab(store(), pane)?.threadKey);
   const save = async (state: object) => {
     const { name, storage } = useWorkspaceTabsStore.persist.getOptions();
     await storage!.setItem(name!, { state: state as never, version: 0 });
@@ -228,7 +230,7 @@ describe("workspace tabs", () => {
     for (const id of ["a", "b", "c"]) route(id);
     store().openSplit({ threadKey: key("c"), title: "c" }, "down");
     // The chat the route names takes the side in use along.
-    expect(store()).toMatchObject({ split: { direction: "down", size: 50 }, secondUsed: true });
+    expect(store()).toMatchObject({ layout: { direction: "down", sizes: [50, 50] }, usedPane: 1 });
     expect(sides()).toEqual([["a", "b"], ["c"]]);
     expect(shown()).toEqual([key("b"), key("c")]);
 
@@ -239,12 +241,12 @@ describe("workspace tabs", () => {
       ["c", "d"],
     ]);
     expect(shown()).toEqual([key("a"), key("d")]);
-    expect(store().secondUsed).toBe(false);
+    expect(store().usedPane).toBe(0);
 
     // Dropped in the background, it goes where it is put and stays out of sight.
     store().addChatTab(
       { threadKey: key("c"), title: "c" },
-      { second: false, beforeId: chatTabId(key("b")) },
+      { pane: 0, beforeId: chatTabId(key("b")) },
     );
     expect(sides()).toEqual([["a", "c", "b"], ["d"]]);
     expect(shown()).toEqual([key("a"), key("d")]);
@@ -257,48 +259,71 @@ describe("workspace tabs", () => {
     );
     store().openSplit({ threadKey: key("b"), title: "b" }, "right");
     expect(sides()).toEqual([["a"], ["b", "panel"]]);
-    store().moveToSide(panelTabId(key("b"), "terminal:t1"), false, chatTabId(key("a")));
-    expect(sides()).toEqual([["b", "panel", "a"], []]);
-    expect(store()).toMatchObject({ split: null, secondUsed: false });
+    store().moveToPane(panelTabId(key("b"), "terminal:t1"), 0, chatTabId(key("a")));
+    expect(sides()).toEqual([["b", "panel", "a"]]);
+    expect(store()).toMatchObject({ layout: 0, usedPane: 0 });
 
     store().openSplit({ threadKey: key("b"), title: "b" }, "right");
     store().closeChats([chatTabId(key("a"))]);
-    expect(sides()).toEqual([["b", "panel"], []]);
-    expect(store().split).toBeNull();
-    // Its side is gone, so it comes back on the one that is left.
+    expect(sides()).toEqual([["b", "panel"]]);
+    // Its pane is gone, so it comes back in the one that is left.
     takeClosedChat(() => true);
-    expect(sides()).toEqual([["b", "panel", "a"], []]);
+    expect(sides()).toEqual([["b", "panel", "a"]]);
   });
 
-  it("keeps every tab and the second chat of a split saved before sides had tabs", async () => {
-    const chat = (id: string) => ({
+  it("splits any pane, up to four, and hands a closed one's tabs to its neighbour", () => {
+    for (const id of ["a", "b", "c", "d", "e"]) route(id);
+    store().openSplit({ threadKey: key("b"), title: "b" }, "right");
+    store().openSplit({ threadKey: key("c"), title: "c" }, "down", 1);
+    store().openSplit({ threadKey: key("d"), title: "d" }, "left", 0);
+    expect(sides()).toEqual([["d"], ["a", "e"], ["b"], ["c"]]);
+    store().openSplit({ threadKey: key("a"), title: "a" }, "right", 1);
+    expect(sides()).toEqual([["d"], ["a", "e"], ["b"], ["c"]]);
+    // Its own pane goes, so this one only moves.
+    store().openSplit({ threadKey: key("d"), title: "d" }, "down", 0);
+    expect(sides()).toEqual([["a", "e"], ["d"], ["b"], ["c"]]);
+
+    useWorkspaceTabsStore.setState({ zoomed: true });
+    store().closePane(1);
+    expect(sides()).toEqual([["a", "e"], ["d"], ["c", "b"]]);
+    expect(shown().at(-1)).toBe(key("c"));
+    expect(store().zoomed).toBe(false);
+  });
+
+  it("keeps both sides of a split saved before there could be more", async () => {
+    const chat = (id: string, second = false) => ({
       kind: "chat",
       threadKey: key(id),
       title: id,
       draft: false,
+      ...(second && { second }),
     });
-    const split = { direction: "down", size: 40 };
     const view = { threadKey: key("a"), surfaceId: "diff", restore: { isOpen: true } };
     await save({
-      tabs: [chat("a"), chat("b"), chat("c")],
+      tabs: [chat("a"), chat("b", true), chat("c")],
       recentIds: ["b", "a"].map((id) => chatTabId(key(id))),
-      panelView: view,
-      split: { ...split, threadKey: key("b") },
+      panelViews: [view],
+      split: { direction: "down", size: 40 },
     });
     expect(sides()).toEqual([["a", "c"], ["b"]]);
     expect(shown()).toEqual([key("a"), key("b")]);
-    expect(store()).toMatchObject({ split, panelViews: [view] });
-
-    await save({ tabs: [chat("a")], split: { ...split, threadKey: key("gone") } });
-    expect(shown()).toEqual([key("a"), key("gone")]);
+    expect(store()).toMatchObject({
+      layout: { direction: "down", sizes: [60, 40] },
+      panelViews: [view],
+    });
   });
 
   it("survives a damaged save", async () => {
     await save({
       tabs: [null, { kind: "chat" }, { kind: "panel", threadKey: 3 }],
       panelViews: [7],
-      split: { threadKey: "x", direction: "right", size: "wide" },
+      layout: { direction: "right", children: "wide" },
     });
-    expect(store()).toMatchObject({ tabs: [], panelViews: [], split: null });
+    expect(store()).toMatchObject({ tabs: [], panelViews: [], layout: 0 });
+    await save({
+      tabs: [{ kind: "chat", threadKey: key("a"), pane: 9 }],
+      layout: { direction: "right", children: [3, 4], sizes: [50, 50] },
+    });
+    expect(store()).toMatchObject({ tabs: [{ pane: 3 }], layout: 3, usedPane: 3 });
   });
 });

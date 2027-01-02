@@ -6,11 +6,12 @@ import { msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadShells } from "../state/threads";
+import { MAX_PANES, panesOf, type SplitEdge } from "../workspaceLayout";
 import {
   leavePanelTab,
+  paneTabs,
   revealTab,
   shownTab,
-  type SplitDirection,
   useWorkspaceTabsStore,
 } from "../workspaceTabsStore";
 
@@ -39,7 +40,8 @@ export function showWithWorkspaceItems(
       separatorBefore: true,
       children: [
         { id: "workspace:tab", label: resolve(msg("New tab")), icon: "message-square-plus" },
-        ...(onScreen === null
+        ...(onScreen === null ||
+        panesOf(useWorkspaceTabsStore.getState().layout).length >= MAX_PANES
           ? []
           : [
               {
@@ -77,27 +79,34 @@ type Tail<List extends readonly unknown[]> = List extends readonly [unknown, ...
   : never;
 
 /**
- * Puts a chat on the second side, and leaves the chat used before it on the first. Without one it
- * asks for the second chat, and returns false.
+ * Puts a chat in a new pane on an edge of `at`, which goes on with the chat used there before it.
+ * Without one it asks for the chat to put there, and returns false.
  */
 export function splitWorkspaceChat(
   { threadKey, title }: { readonly threadKey: string; readonly title: string },
-  direction: SplitDirection,
+  edge: SplitEdge,
+  at = useWorkspaceTabsStore.getState().usedPane,
 ): boolean {
   const { tabs, recentIds, openSplit } = useWorkspaceTabsStore.getState();
+  const from = tabs.find((tab) => tab.threadKey === threadKey)?.pane;
   const hidden = appAtomRegistry.get(environmentThreadShells.hiddenThreadKeysAtom);
-  const stays = tabs.filter((tab) => {
-    const ref = parseScopedThreadKey(tab.threadKey);
-    return tab.threadKey !== threadKey && ref !== null && !hidden.has(shellThreadKey(ref));
-  });
-  const left = shownTab({ tabs: stays, recentIds }, false);
+  const stays = (pane: number) => {
+    const others = paneTabs(tabs, pane).filter((tab) => {
+      const ref = parseScopedThreadKey(tab.threadKey);
+      return tab.threadKey !== threadKey && ref !== null && !hidden.has(shellThreadKey(ref));
+    });
+    return shownTab({ tabs: others, recentIds }, pane);
+  };
+  const left = stays(at);
   if (left === undefined) {
-    useWorkspaceTabsStore.setState({ picking: direction });
+    useWorkspaceTabsStore.setState({ picking: { pane: at, edge } });
     return false;
   }
+  const leftBehind = from === undefined || from === at ? undefined : stays(from);
   leavePanelTab(threadKey);
   revealTab(left);
-  openSplit({ threadKey, title }, direction);
+  if (leftBehind) revealTab(leftBehind);
+  openSplit({ threadKey, title }, edge, at);
   return true;
 }
 

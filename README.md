@@ -20,14 +20,16 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 - Ctrl+1 to Ctrl+9 go to a tab by its place. Hold Ctrl to see the numbers.
 - Cmd+W closes the side panel tab, then the chat's tab. Cmd+Shift+T brings it back.
 
-**Two chats in one window**
+**Up to four chats in one window**
 
-- **Split right** and **Split down** in the same menu move a chat to a second side. You can also drop a tab on the right or bottom edge.
-- Each side has its own tabs, so you can keep some chats on the left and others on the right. A click on a tab changes only its own side. The open tab of the side you are not using is dimmed.
-- Drag a tab to the other side, or use **Move to the other side** in its menu. A chat's terminals move with it.
-- The sidebar, the shortcuts and your typing go to the side you used last. A chat that is already open is shown on its own side.
-- Each side has its own **+** button. Closing the last tab of a side ends the split, and **Close split** puts all tabs on one side.
-- Each chat has its own side panel, terminal and thread details.
+- **Split right** and **Split down** in the same menu put a chat next to the one you are using. Split again for three in a row, one beside two, or a 2x2 grid.
+- You can also drag a tab to any edge of a chat to split there, or to the middle of a chat to add it to its tabs.
+- The **Focus this chat** button, or Ctrl+0, fills the window with one chat. The others stay as they are behind it, and the same button or key brings them back.
+- Each split has its own tabs, side panel, terminal and thread details. A click on a tab changes only its own split. The open tab of a split you are not using is dimmed.
+- Drag the line between two chats to resize them, and double-click it to make them equal.
+- The sidebar, the shortcuts and your typing go to the split you used last. A chat that is already open is shown in its own split, and its terminals move with it.
+- Closing the last tab of a split closes the split. **Close split** hands its tabs to the chat next to it.
+- In a narrow split, an open side panel takes the place of the chat until you close it. With only two chats side by side, the second one moves below instead.
 
 **Two side chats at once**
 

@@ -21,12 +21,21 @@ const numberedTabs = (strip: HTMLElement) =>
 /**
  * Control+1 to 9 for the tabs, as Command+1 to 9 is for the sidebar. Fixed, because the server
  * owns the list of commands a key can be bound to. Only on a Mac: elsewhere Control+1 is the
- * sidebar's.
+ * sidebar's. Control+0 is `onZoom`, while there is a split.
  */
-export function useTabJumpKeys(strip: HTMLElement | null, onJump: (tabId: string) => void) {
+export function useTabJumpKeys(
+  strip: HTMLElement | null,
+  onJump: (tabId: string) => void,
+  onZoom: (() => void) | undefined,
+) {
   const [numbered, setNumbered] = useState(NONE);
-  const enabled = !use(BackgroundThreadContext) && isMacPlatform(navigator.platform);
-  const jump = useEffectEvent(onJump);
+  const isMac = isMacPlatform(navigator.platform);
+  const enabled = !use(BackgroundThreadContext) && isMac;
+  const press = useEffectEvent((digit: string) => {
+    if (digit === "0") return onZoom;
+    const tabId = strip === null ? undefined : numberedTabs(strip)[Number(digit) - 1];
+    return tabId === undefined ? undefined : () => onJump(tabId);
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to window keys, before a focused terminal takes them
   useEffect(() => {
     if (strip === null || !enabled) return;
@@ -36,7 +45,7 @@ export function useTabJumpKeys(strip: HTMLElement | null, onJump: (tabId: string
       setNumbered(NONE);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+      const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
       if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return hide();
       if (event.key === "Control") {
         // Holding Control is routine in a shell.
@@ -54,11 +63,11 @@ export function useTabJumpKeys(strip: HTMLElement | null, onJump: (tabId: string
         (event.target instanceof Element && event.target.closest("[data-keybinding-capture]"))
       )
         return;
-      const tabId = numberedTabs(strip)[Number(digit) - 1];
-      if (tabId === undefined) return;
+      const run = press(digit);
+      if (run === undefined) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!event.repeat) jump(tabId);
+      if (!event.repeat) run();
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.key === "Control") hide();
@@ -73,5 +82,5 @@ export function useTabJumpKeys(strip: HTMLElement | null, onJump: (tabId: string
       window.removeEventListener("blur", hide);
     };
   }, [enabled, strip]);
-  return numbered;
+  return { numbered, zoomKey: isMac ? "⌃0" : null };
 }

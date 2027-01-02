@@ -1,90 +1,114 @@
 import { useGT } from "gt-react";
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  type SyntheticEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type PointerEvent, useRef } from "react";
 
-import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import {
   clampSplitSize,
   MIN_SPLIT_SIZE,
-  useWorkspaceTabsStore,
-  type WorkspaceSplit as Split,
-} from "../workspaceTabsStore";
+  type PaneRect,
+  placeLayout,
+  type SplitDivider,
+  withDivider,
+  type WorkspaceLayout,
+} from "../workspaceLayout";
 
-/** On the split's parent: the width the first side's window-fixed controls must stay clear of. */
-export const SPLIT_WIDTH_PROPERTY = "--workspace-split-width";
-/** On the second side: its distance from the window's top. */
-export const SPLIT_TOP_PROPERTY = "--workspace-split-top";
+/** Panes are placed in the workspace instead of nested, so a chat survives every change around it. */
+export const paneStyle = ({ x, y, width, height }: PaneRect) => ({
+  left: `${x}%`,
+  top: `${y}%`,
+  width: `${width}%`,
+  height: `${height}%`,
+});
 
-/**
- * The second side: a tab bar over a whole chat, with its own side panel, terminal drawer and thread
- * details, as in a pop-out window.
- */
-export function WorkspaceSplit({
-  split,
-  sideBySide,
-  onUse,
-  children,
+const dividerKey = ({ path, index }: SplitDivider) => [...path, index].join(".");
+
+/** The lines between the panes. */
+export function PaneDividers({
+  layout,
+  onResize,
 }: {
-  readonly split: Split;
-  /** Also false when a side panel needs the width a split to the right would take. */
-  readonly sideBySide: boolean;
-  readonly onUse: () => void;
-  readonly children: ReactNode;
+  readonly layout: WorkspaceLayout;
+  readonly onResize: (divider: SplitDivider, size: number | null) => void;
+}) {
+  return placeLayout(layout).dividers.map((divider) => (
+    <PaneDivider
+      key={dividerKey(divider)}
+      divider={divider}
+      layout={layout}
+      onResize={(size) => onResize(divider, size)}
+    />
+  ));
+}
+
+function PaneDivider({
+  divider,
+  layout,
+  onResize,
+}: {
+  readonly divider: SplitDivider;
+  readonly layout: WorkspaceLayout;
+  readonly onResize: (size: number | null) => void;
 }) {
   const gt = useGT();
-  const changeSplit = useWorkspaceTabsStore((state) => state.changeSplit);
-  // The split's own buttons lie on this side, but act on both.
-  const takeUse = ({ target }: SyntheticEvent) => {
-    if (!(target instanceof Element && target.closest("[data-split-controls]"))) onUse();
+  const { direction, pair, size } = divider;
+  const sideBySide = direction === "right";
+  // The drag places the panes itself; the store, which is saved, takes the size on release.
+  const dragged = useRef<number | null>(null);
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const workspace = event.currentTarget.parentElement!;
+    const area = workspace.getBoundingClientRect();
+    const at = sideBySide
+      ? (((event.clientX - area.left) / area.width) * 100 - pair.x) / pair.width
+      : (((event.clientY - area.top) / area.height) * 100 - pair.y) / pair.height;
+    dragged.current = clampSplitSize(at * 100);
+    const { panes, dividers } = placeLayout(withDivider(layout, divider, dragged.current));
+    for (const element of workspace.children) {
+      if (!(element instanceof HTMLElement)) continue;
+      const { workspacePane, paneDivider } = element.dataset;
+      const rect =
+        workspacePane === undefined
+          ? dividers.find((entry) => dividerKey(entry) === paneDivider)?.rect
+          : panes.get(Number(workspacePane));
+      if (rect) Object.assign(element.style, paneStyle(rect));
+    }
   };
-  const [pane, setPane] = useState<HTMLElement | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the pane, since each chat's controls are fixed to the window's edges
-  useEffect(() => {
-    const parent = pane?.parentElement;
-    if (!pane || !parent) return;
-    const measure = () => {
-      parent.style.setProperty(SPLIT_WIDTH_PROPERTY, sideBySide ? `${pane.offsetWidth}px` : "0px");
-      pane.style.setProperty(SPLIT_TOP_PROPERTY, `${pane.getBoundingClientRect().top}px`);
-    };
-    measure();
-    const stop = observeResize(pane, measure);
-    return () => {
-      stop();
-      parent.style.removeProperty(SPLIT_WIDTH_PROPERTY);
-    };
-  }, [pane, sideBySide]);
+  const onRelease = () => {
+    if (dragged.current !== null) onResize(dragged.current);
+    dragged.current = null;
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowLeft: -5, ArrowUp: -5, ArrowRight: 5, ArrowDown: 5 }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    onResize(clampSplitSize(size + step));
+  };
   return (
-    <section
-      ref={setPane}
-      aria-label={gt`Second chat`}
-      data-workspace-split={sideBySide ? "right" : "down"}
-      style={{ flexBasis: `${split.size}%` }}
-      onPointerDownCapture={takeUse}
-      onFocusCapture={takeUse}
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-label={gt`Resize the chats`}
+      aria-orientation={sideBySide ? "vertical" : "horizontal"}
+      aria-valuenow={Math.round(size)}
+      aria-valuemin={MIN_SPLIT_SIZE}
+      aria-valuemax={100 - MIN_SPLIT_SIZE}
+      data-pane-divider={dividerKey(divider)}
+      style={paneStyle(divider.rect)}
+      onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+      onPointerMove={onPointerMove}
+      onLostPointerCapture={onRelease}
+      onDoubleClick={() => onResize(null)}
+      onKeyDown={onKeyDown}
       className={cn(
-        "relative flex min-h-0 min-w-0 shrink-0 grow-0 flex-col border-border bg-background",
-        sideBySide ? "border-s" : "border-t",
+        HANDLE_CLASS,
+        sideBySide ? "min-w-1 cursor-col-resize" : "min-h-1 cursor-row-resize",
       )}
-    >
-      {children}
-      {/* Last, so that it is cut out of the tab bar, which drags the window. */}
-      <SplitHandle
-        size={split.size}
-        sideBySide={sideBySide}
-        label={gt`Resize the two chats`}
-        onResize={(size) => changeSplit({ size })}
-      />
-    </section>
+    />
   );
 }
+
+const HANDLE_CLASS =
+  "absolute z-60 touch-none [-webkit-app-region:no-drag] outline-none select-none hover:bg-border focus-visible:bg-ring active:bg-ring";
 
 /** On the pane's own edge: over the first side's header it would drag the window instead. */
 export function SplitHandle({
@@ -136,7 +160,7 @@ export function SplitHandle({
       onDoubleClick={() => onResize(50)}
       onKeyDown={onKeyDown}
       className={cn(
-        "absolute z-60 touch-none [-webkit-app-region:no-drag] outline-none select-none hover:bg-border focus-visible:bg-ring active:bg-ring",
+        HANDLE_CLASS,
         sideBySide
           ? "inset-y-0 start-0 w-1 cursor-col-resize"
           : "inset-x-0 top-0 h-1 cursor-row-resize",

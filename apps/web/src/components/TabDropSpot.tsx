@@ -60,11 +60,11 @@ export function useTabDragPoint(tab: RefObject<HTMLElement | null>, isDragging: 
  * marks where they would go.
  */
 export function TabDropSpot({
-  second,
+  pane,
   strip,
   environmentId,
 }: {
-  readonly second: boolean;
+  readonly pane: number;
   readonly strip: HTMLElement | null;
   readonly environmentId: EnvironmentId;
 }) {
@@ -77,7 +77,7 @@ export function TabDropSpot({
       const ref = scopeThreadRef(environmentId, threadId);
       const title = readThreadShell(ref)?.title ?? "";
       const beforeId = spot?.beforeId ?? null;
-      addChatTab({ threadKey: scopedThreadKey(ref), title }, { second, beforeId });
+      addChatTab({ threadKey: scopedThreadKey(ref), title }, { pane, beforeId });
     }
   });
   if (spot === null) return null;
