@@ -61,12 +61,8 @@ import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
-import {
-  ThreadDetailsPanelHost,
-  ThreadFilePreviewDialogHost,
-  ThreadRightPanelSurfaceContent,
-  ThreadWorkspaceMutationIdProvider,
-} from "./chat/ThreadWorkspaceReaders";
+import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
+import SideThreadPane from "./chat/SideThreadPane";
 import {
   filterNonRolledBackSubagentShells,
   hasAnyThreadSubagents,
@@ -253,7 +249,9 @@ import {
   withoutConversationSurfaces,
   useRightPanelStore,
 } from "../rightPanelStore";
-import { isPreviewSupportedInRuntime } from "../previewStateStore";
+import { rightPanelHalves, usedRightPanelSurface, type RightPanelHalf } from "../rightPanelSplit";
+import { isPreviewSupportedInRuntime, useThreadPreviewState } from "../previewStateStore";
+import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
 import { ThreadPreviewMiniPlayerHost } from "./preview/ThreadPreviewMiniPlayerHost";
 import { useThreadPreviewCanvasSource } from "./preview/threadPreviewMiniPlayerState";
 import {
@@ -1427,6 +1425,8 @@ export default function ChatView(props: ChatViewProps) {
     renderedRightPanelSurfaces.find(
       (surface) => surface.id === renderedRightPanelState?.activeSurfaceId,
     ) ?? null;
+  const renderedBottomHalf =
+    renderedRightPanelState === null ? null : rightPanelHalves(renderedRightPanelState).bottom;
   const previewMiniPlayerVisible = shouldRenderPreviewMiniPlayer(
     activePreviewMiniPlayer?.source ?? null,
     renderedRightPanelSurface,
@@ -3580,7 +3580,8 @@ export default function ChatView(props: ChatViewProps) {
       modelPickerOpen: composerRef.current?.isModelPickerOpen() ?? false,
       composerFocus:
         activeElement?.getAttribute("data-testid") === "composer-editor" &&
-        isInSideChatPane(activeElement) === embedded,
+        activeElement.closest("[data-side-chat-pane]") ===
+          (composerOverlayElement?.closest("[data-side-chat-pane]") ?? null),
       draftThreadRoute: routeKind === "draft",
       turnRunning: phase === "running" || phase === "connecting",
       composerEmpty: composerShortcutEmpty({
@@ -3613,9 +3614,18 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
   const turnNavigationRef = useRef<TimelineTurnNavigation>(null);
   const closeActiveRightPanelSurfaceStable = useStableCallback(() => {
-    if (rightPanelTabsRef.current?.closeSelectedTabs()) return;
-    if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
+    const used = rightPanelOpen ? usedRightPanelSurface(rightPanelState) : null;
+    if (used === activeRightPanelSurface && rightPanelTabsRef.current?.closeSelectedTabs()) return;
+    if (used) closeRightPanelSurface(used);
   });
+  const moveSideChatsStable = useStableCallback(
+    (surfaceIds: readonly string[], half: RightPanelHalf, beforeId: string | null) => {
+      if (!activeThreadRef) return;
+      useRightPanelStore.getState().moveToHalf(activeThreadRef, surfaceIds, half, beforeId);
+      const shown = rightPanelState.surfaces.find((surface) => surfaceIds.includes(surface.id));
+      if (shown) activateRightPanelSurfaceStable(shown);
+    },
+  );
 
   const findStepRef = useChatShortcuts({
     enabled: activeThreadId !== null && !backgroundThread,
@@ -5410,6 +5420,26 @@ export default function ChatView(props: ChatViewProps) {
           onCloseSurfacesToRight={closeRightPanelSurfacesToRightStable}
           onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
           onMoveSurfaces={moveRightPanelSurfacesStable}
+          split={
+            poppedOut
+              ? undefined
+              : {
+                  bottom: renderedBottomHalf,
+                  content: renderedBottomHalf ? (
+                    <SideThreadPane
+                      key={renderedBottomHalf.active.id}
+                      parentRef={activeThreadRef}
+                      surface={renderedBottomHalf.active}
+                      parentPanel={sideChatParentPanel}
+                      onClose={() => closeRightPanelSurface(renderedBottomHalf.active)}
+                    />
+                  ) : null,
+                  onMove: moveSideChatsStable,
+                  onUse: (half) => useRightPanelStore.getState().takeHalf(activeThreadRef, half),
+                  onResize: (size) =>
+                    useRightPanelStore.getState().resizeBottom(activeThreadRef, size),
+                }
+          }
           onCopyFilePath={copyRightPanelFilePathStable}
           onAddBrowser={() => createBrowserSurface()}
           onAddBrowserInProfile={createBrowserSurfaceStable}

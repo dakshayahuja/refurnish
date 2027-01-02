@@ -179,7 +179,7 @@ const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableA
 const CONTENT_CLASS = "flex min-h-0 min-w-0 flex-1 flex-col";
 // A panel tab has its own tab in the strip, so the panel's tab row and controls would repeat it.
 const PANEL_TAB_CLASS =
-  "[&_[data-right-panel-tabbar]]:hidden [&_[data-workspace-titlebar-controls]]:hidden";
+  "[&_[data-right-panel-tabbar]]:hidden [&_[data-right-panel-bottom]]:hidden [&_[data-workspace-titlebar-controls]]:hidden";
 
 const scrollIntoView = (node: Element | null) =>
   node?.scrollIntoView({ block: "nearest", inline: "nearest" });

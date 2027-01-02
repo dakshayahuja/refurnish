@@ -40,6 +40,7 @@ export function WorkspaceSplit({
   readonly children: ReactNode;
 }) {
   const gt = useGT();
+  const changeSplit = useWorkspaceTabsStore((state) => state.changeSplit);
   // The split's own buttons lie on this side, but act on both.
   const takeUse = ({ target }: SyntheticEvent) => {
     if (!(target instanceof Element && target.closest("[data-split-controls]"))) onUse();
@@ -75,21 +76,28 @@ export function WorkspaceSplit({
     >
       {children}
       {/* Last, so that it is cut out of the tab bar, which drags the window. */}
-      <SplitHandle size={split.size} sideBySide={sideBySide} />
+      <SplitHandle
+        size={split.size}
+        sideBySide={sideBySide}
+        label={gt`Resize the two chats`}
+        onResize={(size) => changeSplit({ size })}
+      />
     </section>
   );
 }
 
 /** On the pane's own edge: over the first side's header it would drag the window instead. */
-function SplitHandle({
+export function SplitHandle({
   size,
   sideBySide,
+  label,
+  onResize,
 }: {
   readonly size: number;
   readonly sideBySide: boolean;
+  readonly label: string;
+  readonly onResize: (size: number) => void;
 }) {
-  const gt = useGT();
-  const changeSplit = useWorkspaceTabsStore((state) => state.changeSplit);
   // The drag sizes the pane itself; the store, which is saved, takes the size on release.
   const dragged = useRef<number | null>(null);
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -104,20 +112,20 @@ function SplitHandle({
     pane.style.flexBasis = `${dragged.current}%`;
   };
   const onRelease = () => {
-    if (dragged.current !== null) changeSplit({ size: dragged.current });
+    if (dragged.current !== null) onResize(dragged.current);
     dragged.current = null;
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowLeft: 5, ArrowUp: 5, ArrowRight: -5, ArrowDown: -5 }[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    changeSplit({ size: size + step });
+    onResize(clampSplitSize(size + step));
   };
   return (
     <div
       role="separator"
       tabIndex={0}
-      aria-label={gt`Resize the two chats`}
+      aria-label={label}
       aria-orientation={sideBySide ? "vertical" : "horizontal"}
       aria-valuenow={Math.round(size)}
       aria-valuemin={MIN_SPLIT_SIZE}
@@ -125,7 +133,7 @@ function SplitHandle({
       onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={onPointerMove}
       onLostPointerCapture={onRelease}
-      onDoubleClick={() => changeSplit({ size: 50 })}
+      onDoubleClick={() => onResize(50)}
       onKeyDown={onKeyDown}
       className={cn(
         "absolute z-60 touch-none [-webkit-app-region:no-drag] outline-none select-none hover:bg-border focus-visible:bg-ring active:bg-ring",

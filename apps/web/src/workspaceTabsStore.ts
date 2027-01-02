@@ -494,7 +494,9 @@ export function shownPanelTab(
   return view !== undefined &&
     panel.isOpen &&
     panel.maximized === true &&
-    panel.activeSurfaceId === view.surfaceId
+    panel.activeSurfaceId === view.surfaceId &&
+    // A side chat opened in the lower half needs the panel's own tabs back.
+    panel.bottom?.inUse !== true
     ? view.surfaceId
     : null;
 }
@@ -531,6 +533,8 @@ export function enterPanelTab(ref: ScopedThreadRef, surfaceId: string, open?: ()
   const before = panelOf(ref);
   open?.();
   const store = useRightPanelStore.getState();
+  // Only the upper half fills the workspace.
+  if (before.bottom?.surfaceIds.includes(surfaceId)) store.moveToHalf(ref, [surfaceId], "top");
   store.activateSurface(ref, surfaceId);
   store.setMaximized(ref, true);
   const id = panelTabId(threadKey, surfaceId);

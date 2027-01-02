@@ -9,8 +9,10 @@ import { useThreadContextDragGhost, useThreadContextDrop } from "./chat/threadCo
 export function spotAt(strip: HTMLElement, { x, y }: { readonly x: number; readonly y: number }) {
   const bounds = strip.getBoundingClientRect();
   if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
-  const tabs = [...strip.querySelectorAll<HTMLElement>("[data-workspace-tab]")].map((tab) => ({
-    id: tab.dataset.workspaceTab!,
+  const tabs = [
+    ...strip.querySelectorAll<HTMLElement>("[data-workspace-tab], [data-panel-tab]"),
+  ].map((tab) => ({
+    id: (tab.dataset.workspaceTab ?? tab.dataset.panelTab)!,
     rect: tab.getBoundingClientRect(),
   }));
   const next = tabs.find(({ rect }) => x < rect.left + rect.width / 2);

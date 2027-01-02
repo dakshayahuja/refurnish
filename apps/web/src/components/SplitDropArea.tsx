@@ -9,7 +9,8 @@ import { spotAt, TabDropMark } from "./TabDropSpot";
 /** Past this share of the workspace, a dragged tab is over that side. */
 const EDGE = 2 / 3;
 
-function edgeAt(bounds: DOMRect, x: number, y: number): SplitDirection | null {
+function edgeAt(bounds: DOMRect, x: number, y: number, downOnly: boolean): SplitDirection | null {
+  if (downOnly) return y > bounds.top + bounds.height / 2 ? "down" : null;
   const right = (x - bounds.left) / bounds.width - EDGE;
   const down = (y - bounds.top) / bounds.height - EDGE;
   if (right < 0 && down < 0) return null;
@@ -22,9 +23,11 @@ function edgeAt(bounds: DOMRect, x: number, y: number): SplitDirection | null {
  */
 export function SplitDropArea({
   bounds,
+  downOnly = false,
   onEdge,
 }: {
   readonly bounds: DOMRect;
+  readonly downOnly?: boolean;
   readonly onEdge: (direction: SplitDirection | null) => void;
 }) {
   const [edge, setEdge] = useState<SplitDirection | null>(null);
@@ -33,7 +36,7 @@ export function SplitDropArea({
     onEdge(next);
   };
   const onPointerMove = (event: PointerEvent) =>
-    change(edgeAt(bounds, event.clientX, event.clientY));
+    change(edgeAt(bounds, event.clientX, event.clientY, downOnly));
   return (
     <DropCover
       data-split-drop={edge ?? ""}
@@ -60,10 +63,14 @@ export interface SideDrop {
 /** Covers the other side of a split while a tab is dragged, and marks where the tab would go. */
 export function SideDropArea({
   strip,
+  bounds = strip.parentElement!.getBoundingClientRect(),
+  label = <T>Move to this side</T>,
   onDrop,
 }: {
   /** The other side's tabs, at the top of that side. */
   readonly strip: HTMLElement;
+  readonly bounds?: DOMRect;
+  readonly label?: ReactNode;
   readonly onDrop: (drop: SideDrop | null) => void;
 }) {
   const [point, setPoint] = useState<{ readonly x: number; readonly y: number } | null>(null);
@@ -75,18 +82,14 @@ export function SideDropArea({
   return (
     <DropCover
       data-side-drop=""
-      bounds={strip.parentElement!.getBoundingClientRect()}
+      bounds={bounds}
       onPointerMove={(event) => change({ x: event.clientX, y: event.clientY })}
       onPointerLeave={() => change(null)}
     >
       <div className="relative" style={{ height: strip.offsetHeight }}>
         {spot === null ? null : <TabDropMark left={spot.left} />}
       </div>
-      {point === null || spot !== null ? null : (
-        <DropMark className="inset-1">
-          <T>Move to this side</T>
-        </DropMark>
-      )}
+      {point === null || spot !== null ? null : <DropMark className="inset-1">{label}</DropMark>}
     </DropCover>
   );
 }

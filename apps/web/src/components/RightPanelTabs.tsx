@@ -79,6 +79,11 @@ import {
   shortcutLabelForCommand,
   type ShortcutMatchContext,
 } from "~/keybindings";
+import {
+  RightPanelBottomHalf,
+  type RightPanelSplit,
+  useRightPanelHalves,
+} from "./RightPanelHalves";
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
@@ -168,6 +173,8 @@ export interface RightPanelTabsProps {
   onCloseSurfacesToRight: (surface: RightPanelSurface) => void;
   onCloseAllSurfaces: () => void;
   onMoveSurfaces?: (surfaceIds: readonly string[], targetId: string) => void;
+  /** Absent where the panel cannot show two side chats at once. */
+  split?: RightPanelSplit | undefined;
   onCopyFilePath: (relativePath: string) => void;
   onDuplicateBrowser?: (surface: RightPanelSurface) => void;
   onAddBrowser: () => void;
@@ -251,6 +258,8 @@ type TabContextMenuAction =
   | "copy-path"
   | "duplicate"
   | "toggle-mute"
+  | "move-to-bottom"
+  | "move-to-top"
   | "close"
   | "close-selected"
   | "close-others"
@@ -258,6 +267,7 @@ type TabContextMenuAction =
   | "close-all";
 
 const TAB_SCROLL_EDGE_TOLERANCE = 1;
+const NO_TABS: readonly string[] = [];
 const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
 
 function tabScrollViewport(root: HTMLDivElement | null): HTMLDivElement | null {
@@ -978,15 +988,20 @@ function SortableTabList(props: {
   selectedIds: readonly string[];
   onClearSelection: () => void;
   onMove: RightPanelTabsProps["onMoveSurfaces"];
+  onDragStart: (surfaceIds: readonly string[]) => void;
+  /** With null when the drag was given up. Returns whether the other half took the tabs. */
+  onDragEnd: (surfaceIds: readonly string[] | null) => boolean;
   children: ReactNode;
 }) {
   const sensors = useSensors(useSensor(SidebarPointerSensor, TAB_SENSOR_OPTIONS));
   const mounted = useRef(false);
+  const giveUpDrag = useEffectEvent(() => void props.onDragEnd(null));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the document-level pointer sensor can finish after this list unmounts
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      giveUpDrag();
     };
   }, []);
   const surfaceIds = props.surfaces.map((surface) => surface.id);
@@ -995,11 +1010,12 @@ function SortableTabList(props: {
     surfaceIds.findIndex((id) => id === selectedIds[0]),
     selectedIds.length,
   );
+  const movedWith = (id: string) => (selectedIds.includes(id) ? selectedIds : [id]);
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!mounted.current || !over) return;
-    const activeId = String(active.id);
+    if (!mounted.current) return;
+    const movingIds = movedWith(String(active.id));
+    if (props.onDragEnd(movingIds) || !over) return;
     const targetId = String(over.id);
-    const movingIds = selectedIds.includes(activeId) ? selectedIds : [activeId];
     if (!movingIds.includes(targetId)) onMove?.(movingIds, targetId);
   };
   return (
@@ -1008,8 +1024,11 @@ function SortableTabList(props: {
       collisionDetection={closestCenter}
       modifiers={TAB_DRAG_MODIFIERS}
       onDragStart={({ active }) => {
-        if (mounted.current && !selectedIds.includes(String(active.id))) props.onClearSelection();
+        if (!mounted.current) return;
+        if (!selectedIds.includes(String(active.id))) props.onClearSelection();
+        props.onDragStart(movedWith(String(active.id)));
       }}
+      onDragCancel={() => void props.onDragEnd(null)}
       onDragEnd={handleDragEnd}
     >
       <SortableContext items={surfaceIds} strategy={strategy}>
@@ -1237,6 +1256,7 @@ function RightPanelTab(
   return (
     <div
       data-active-tab={props.active}
+      data-panel-tab={surface.id}
       data-selected-tab={props.selected || undefined}
       onClick={(event) => {
         if (event.target === event.currentTarget) onActivate(surface, event.shiftKey);
@@ -1252,7 +1272,7 @@ function RightPanelTab(
         "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
         props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
-          ? "bg-accent text-foreground"
+          ? "bg-accent text-foreground in-data-side-unused:bg-accent/50 in-data-side-unused:text-muted-foreground"
           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
         props.selected &&
           "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/50 hover:bg-primary/20",
@@ -1269,7 +1289,14 @@ function RightPanelTab(
   );
 }
 
-export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+export function RightPanelTabs({ ref, split, ...panel }: RightPanelTabsProps) {
+  const halves = useRightPanelHalves(split, panel);
+  // All but the lower half knows only the tabs of the upper strip.
+  const props = {
+    ...panel,
+    surfaces: halves.surfaces,
+    activeSurfaceId: halves.activeSurfaceId,
+  };
   const gt = useGT();
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
@@ -1502,7 +1529,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     const api = readLocalApi();
     if (!api) return;
 
-    const surfaceIndex = props.surfaces.findIndex((entry) => entry.id === surface.id);
+    const tabs = halves.tabsBeside(surface);
+    const surfaceIndex = tabs.findIndex((entry) => entry.id === surface.id);
     if (surfaceIndex < 0) return;
 
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
@@ -1537,6 +1565,14 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ),
       });
     }
+    const movingIds = selectedIds.includes(surface.id) ? selectedIds : [surface.id];
+    if (halves.canMove(movingIds)) {
+      items.push(
+        halves.isBelow(surface.id)
+          ? { id: "move-to-top", label: gt`Move to top` }
+          : { id: "move-to-bottom", label: gt`Move to bottom` },
+      );
+    }
     items.push(
       selectedIds.includes(surface.id)
         ? { id: "close-selected", label: gt`Close selected tabs` }
@@ -1544,17 +1580,17 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       {
         id: "close-others",
         label: gt`Close others`,
-        disabled: props.surfaces.length <= 1,
+        disabled: tabs.length <= 1,
       },
       {
         id: "close-to-right",
         label: gt`Close to the right`,
-        disabled: surfaceIndex >= props.surfaces.length - 1,
+        disabled: surfaceIndex >= tabs.length - 1,
       },
       {
         id: "close-all",
         label: gt`Close all`,
-        disabled: props.surfaces.length === 0,
+        disabled: tabs.length === 0,
       },
     );
 
@@ -1595,6 +1631,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         }
         break;
       }
+      case "move-to-bottom":
+        split?.onMove(movingIds, "bottom", null);
+        break;
+      case "move-to-top":
+        split?.onMove(movingIds, "top", null);
+        break;
       case "close":
         props.onCloseSurface(surface);
         break;
@@ -1602,13 +1644,17 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         props.onCloseSelectedSurfaces(selectedSurfaces);
         break;
       case "close-others":
-        props.onCloseOtherSurfaces(surface);
+        if (halves.both)
+          props.onCloseSelectedSurfaces(tabs.filter((entry) => entry.id !== surface.id));
+        else props.onCloseOtherSurfaces(surface);
         break;
       case "close-to-right":
-        props.onCloseSurfacesToRight(surface);
+        if (halves.both) props.onCloseSelectedSurfaces(tabs.slice(surfaceIndex + 1));
+        else props.onCloseSurfacesToRight(surface);
         break;
       case "close-all":
-        props.onCloseAllSurfaces();
+        if (halves.both) props.onCloseSelectedSurfaces(tabs);
+        else props.onCloseAllSurfaces();
         break;
       case null:
         break;
@@ -1622,7 +1668,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   };
   const onActivateTab = useStableCallback(
     (surface: RightPanelSurface, extendSelection: boolean) => {
-      if (extendSelection && focusedSurface) {
+      if (extendSelection && focusedSurface && halves.tabsBeside(surface) === props.surfaces) {
         setSelection(
           surface.id === focusedSurface.id
             ? null
@@ -1697,6 +1743,46 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     };
   };
 
+  const renderTab = (surface: RightPanelSurface) => {
+    const previewTabId = previewTabIdOf(surface, props.previewSessions);
+    const favicon = previewFaviconOf(surface, props.previewSessions, props.desktopByTabId);
+    return (
+      <RightPanelTab
+        key={surface.id}
+        surface={surface}
+        dragDisabled={!props.onMoveSurfaces || renamingDevice === surface.id}
+        active={
+          surface.id === props.activeSurfaceId ||
+          (halves.both && surface.id === split?.bottom?.active.id)
+        }
+        selected={selectedIds.includes(surface.id)}
+        tabListRef={tabListRef}
+        pending={props.pendingSurfaceIds.has(surface.id)}
+        title={surfaceTitle(surface, props.previewSessions, props.terminalLabelsById, messages)}
+        audio={tabAudioState(previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null)}
+        audioRuntimeTabId={
+          previewTabId ? (props.previewRuntimeTabId?.(previewTabId) ?? null) : null
+        }
+        previewUrl={favicon.url}
+        previewCapturedUrl={favicon.capturedUrl}
+        theme={resolvedTheme}
+        environmentId={props.environmentId}
+        pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
+        subagentsStatus={props.subagentsStatus}
+        renaming={renamingDevice === surface.id}
+        canRename={props.onRenameDevice !== undefined}
+        ownsDesktopTitleBar={ownsDesktopTitleBar}
+        onActivate={onActivateTab}
+        onKeepFile={onKeepFileTab}
+        onClose={onCloseTab}
+        onAuxClick={onTabAuxClick}
+        onContextMenu={onTabContextMenu}
+        onStartRename={onStartRenameTab}
+        onFinishRename={onFinishRenameTab}
+      />
+    );
+  };
+
   return (
     <PreviewPanelShell
       workspaceArea
@@ -1726,7 +1812,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onMouseUp={(event) =>
         takeThumbButtonNavigation(
           event,
-          focusedSurface?.kind === "preview"
+          focusedSurface?.kind === "preview" && !halves.bottomUsed
             ? (action) => dispatchPreviewAction(action, view)
             : undefined,
         )
@@ -1744,6 +1830,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
+        ref={halves.setBar}
+        data-side-unused={halves.both && halves.bottomUsed ? "" : undefined}
+        onPointerDownCapture={halves.useTop}
+        onFocusCapture={halves.useTop}
         data-right-panel-tabbar
       >
         <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
@@ -1779,54 +1869,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 selectedIds={selectedIds}
                 onClearSelection={clearSelection}
                 onMove={props.onMoveSurfaces}
+                onDragStart={halves.startDrag}
+                onDragEnd={halves.endDrag}
               >
-                {props.surfaces.map((surface) => {
-                  const previewTabId = previewTabIdOf(surface, props.previewSessions);
-                  const favicon = previewFaviconOf(
-                    surface,
-                    props.previewSessions,
-                    props.desktopByTabId,
-                  );
-                  return (
-                    <RightPanelTab
-                      key={surface.id}
-                      surface={surface}
-                      dragDisabled={!props.onMoveSurfaces || renamingDevice === surface.id}
-                      active={surface.id === props.activeSurfaceId}
-                      selected={selectedIds.includes(surface.id)}
-                      tabListRef={tabListRef}
-                      pending={props.pendingSurfaceIds.has(surface.id)}
-                      title={surfaceTitle(
-                        surface,
-                        props.previewSessions,
-                        props.terminalLabelsById,
-                        messages,
-                      )}
-                      audio={tabAudioState(
-                        previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
-                      )}
-                      audioRuntimeTabId={
-                        previewTabId ? (props.previewRuntimeTabId?.(previewTabId) ?? null) : null
-                      }
-                      previewUrl={favicon.url}
-                      previewCapturedUrl={favicon.capturedUrl}
-                      theme={resolvedTheme}
-                      environmentId={props.environmentId}
-                      pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
-                      subagentsStatus={props.subagentsStatus}
-                      renaming={renamingDevice === surface.id}
-                      canRename={props.onRenameDevice !== undefined}
-                      ownsDesktopTitleBar={ownsDesktopTitleBar}
-                      onActivate={onActivateTab}
-                      onKeepFile={onKeepFileTab}
-                      onClose={onCloseTab}
-                      onAuxClick={onTabAuxClick}
-                      onContextMenu={onTabContextMenu}
-                      onStartRename={onStartRenameTab}
-                      onFinishRename={onFinishRenameTab}
-                    />
-                  );
-                })}
+                {props.surfaces.map(renderTab)}
               </SortableTabList>
               {canAddSurface ? (
                 <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
@@ -1990,9 +2036,17 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           />
         ) : null}
       </div>
-      {/* Positioned for the document panels kept behind the selected tab. */}
-      <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
-        {props.activeSurfaceId === null ? (
+      <div
+        className={cn(
+          "flex flex-1 flex-col",
+          halves.bottomAlone ? "hidden" : halves.both ? "min-h-50" : "min-h-0",
+        )}
+        style={halves.topStyle}
+        onPointerDownCapture={halves.useTop}
+        onFocusCapture={halves.useTop}
+        {...(!halves.bottomAlone && { "data-right-panel-surface-content": "" })}
+      >
+        {halves.bottomAlone ? null : props.activeSurfaceId === null ? (
           <RightPanelEmptyState
             open={visible}
             onAddBrowser={props.onAddBrowser}
@@ -2021,6 +2075,26 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           props.children
         )}
       </div>
+      {split?.bottom && (halves.both || halves.bottomAlone) ? (
+        <RightPanelBottomHalf
+          split={split}
+          bottom={split.bottom}
+          alone={halves.bottomAlone}
+          tabs={
+            <SortableTabList
+              surfaces={split.bottom.surfaces}
+              selectedIds={NO_TABS}
+              onClearSelection={clearSelection}
+              onMove={props.onMoveSurfaces}
+              onDragStart={halves.startDrag}
+              onDragEnd={halves.endDrag}
+            >
+              {split.bottom.surfaces.map(renderTab)}
+            </SortableTabList>
+          }
+        />
+      ) : null}
+      {halves.dropArea}
     </PreviewPanelShell>
   );
 }

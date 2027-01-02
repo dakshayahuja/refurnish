@@ -31,9 +31,12 @@ import {
   useRightPanelStore,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
-import { closeRightPanel } from "../../lib/closeRightPanel";
-import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
-import { readThreadPreviewState, setActivePreviewTab } from "../../previewStateStore";
+import {
+  requestWorkspaceContentFocus,
+  requestWorkspaceFocus,
+  sideChatComposerSelector,
+} from "../../lib/workspaceFocus";
+import { setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
 import { addBrowserSurface } from "../preview/addBrowserSurface";
 import { focusActivePanelTerminal, focusTerminal } from "../../lib/terminalFocus";
@@ -268,7 +271,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
         kind !== null && sideThreadComposer(kind) === "composer"
           ? {
               area: "panel",
-              selector: `[data-side-chat-pane="${CSS.escape(surface.threadId)}"] [data-workspace-area="composer"] [contenteditable="true"]`,
+              selector: sideChatComposerSelector(surface.threadId),
             }
           : { area: "panel" },
       );

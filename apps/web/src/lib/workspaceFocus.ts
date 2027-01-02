@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { dismissContextMenu } from "../contextMenuFallback";
+import { usedRightPanelSurface } from "../rightPanelSplit";
 import { useRightPanelStore } from "../rightPanelStore";
 import { threadPopoutWindow } from "../threadPopoutStore";
 import {
@@ -27,6 +28,10 @@ export function workspaceAreaProps(name: string, order: number, label?: string) 
     tabIndex: -1,
   } as const;
 }
+
+/** The message box of one side chat in the panel, which can show two. */
+export const sideChatComposerSelector = (threadId: string) =>
+  `[data-side-chat-pane="${CSS.escape(threadId)}"] [data-workspace-area="composer"] [contenteditable="true"]`;
 
 export interface WorkspaceFocusTarget {
   area: string;
@@ -514,11 +519,19 @@ export function startWorkspaceFocus(router: AnyRouter): () => void {
       if (previous.userActionRevisionByThreadKey[threadKey] === revision) continue;
       const next = state.byThreadKey[threadKey];
       const before = previous.byThreadKey[threadKey];
-      if (next?.isOpen && (!before?.isOpen || next.activeSurfaceId !== before.activeSurfaceId)) {
+      const used = next?.isOpen ? usedRightPanelSurface(next) : null;
+      if (next?.isOpen && (!before?.isOpen || used?.id !== usedRightPanelSurface(before)?.id)) {
         // The panel of a thread in its own window is in that window.
         const threadRef = parseScopedThreadKey(threadKey);
         const view = threadRef ? threadPopoutWindow(threadRef) : undefined;
-        requestWorkspaceFocus({ area: "panel" }, view?.document);
+        const below = used?.kind === "thread" && used.id !== next.activeSurfaceId;
+        requestWorkspaceFocus(
+          {
+            area: "panel",
+            ...(below && { selector: sideChatComposerSelector(used.threadId) }),
+          },
+          view?.document,
+        );
       }
     }
   });
