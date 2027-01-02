@@ -166,6 +166,8 @@ function ChildApproval({
           type="button"
           data-activity="main"
           aria-expanded={open}
+          // As wide as the button at the end, so the name stays in the middle.
+          className={open ? "ps-13.25!" : undefined}
           onClick={() => setOpen(!open)}
         >
           <ShieldIcon className="text-warning" />
@@ -182,6 +184,7 @@ function ChildApproval({
               <button
                 type="button"
                 data-activity="main"
+                className="flex-none!"
                 aria-label={gt`Open ${{ title: entry.title }}`}
                 onClick={() => onOpenThread(entry.thread.threadId, entry.thread.environmentId)}
               />
