@@ -321,20 +321,21 @@ function MachineHeading({
       type="button"
       aria-expanded={!fold.folded}
       // The whole line is the target, and the search input keeps the focus.
-      className="-mx-2 -my-1.5 flex h-9 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      // No fill on hover: it would run into the highlighted row below.
+      className="group/heading -mx-2 -my-1.5 flex h-9 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       onMouseDown={(event) => event.preventDefault()}
       onClick={fold.toggle}
     >
       {content}
       {fold.folded ? (
-        <span className="ms-auto shrink-0 font-normal text-muted-foreground text-xs tabular-nums">
+        <span className="ms-auto shrink-0 font-normal text-muted-foreground text-xs tabular-nums group-hover/heading:text-foreground">
           {fold.count}
         </span>
       ) : null}
       <ChevronDownIcon
         aria-hidden
         className={cn(
-          "size-3.5 shrink-0 text-muted-foreground transition-transform",
+          "size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/heading:text-foreground",
           fold.folded ? "-rotate-90" : "ms-auto",
         )}
       />
