@@ -3,11 +3,18 @@ import { createPortal } from "react-dom";
 
 import { textDirection } from "~/textDirection";
 
-import { useThreadContextDragGhost } from "./threadContextDrag";
+import {
+  type ThreadContextDragGhost as DragGhostState,
+  useThreadContextDragGhost,
+} from "./threadContextDrag";
 
 export function ThreadContextDragGhost() {
   const ghost = useThreadContextDragGhost();
-  if (ghost === null) return null;
+  return ghost === null ? null : <DragGhost {...ghost} />;
+}
+
+/** The name of what is dragged, under the pointer. */
+export function DragGhost(ghost: DragGhostState) {
   return createPortal(
     <div
       aria-hidden="true"

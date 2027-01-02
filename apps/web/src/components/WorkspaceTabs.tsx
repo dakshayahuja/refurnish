@@ -128,7 +128,8 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { useSidebarMobile } from "./ui/sidebar";
 import { useNewTabKey } from "./newTabKey";
 import { type SideDrop, SideDropArea, SplitDropArea } from "./SplitDropArea";
-import { TabDropSpot } from "./TabDropSpot";
+import { DragGhost } from "./chat/ThreadContextDragGhost";
+import { TabDropSpot, useTabDragPoint } from "./TabDropSpot";
 import { TabNumbersContext, useTabJumpKeys } from "./tabJumpKeys";
 import { SPLIT_TOP_PROPERTY, SPLIT_WIDTH_PROPERTY, WorkspaceSplit } from "./WorkspaceSplit";
 
@@ -1063,7 +1064,8 @@ function TabFrame({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const dragPoint = useTabDragPoint(node, isDragging);
   const attach = (node: HTMLElement | null) => {
     setNodeRef(node);
     if (active) scrollIntoView(node);
@@ -1098,6 +1100,7 @@ function TabFrame({
             ? "bg-accent text-foreground in-data-side-unused:bg-accent/50 in-data-side-unused:text-muted-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid"
             : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
           isDragging && "z-10 bg-background text-foreground shadow-md hover:bg-background",
+          dragPoint && "opacity-50",
         )}
         onMouseDown={(event) => {
           if (event.button === 1) event.preventDefault();
@@ -1140,6 +1143,7 @@ function TabFrame({
           </span>
         ) : null}
       </div>
+      {dragPoint === null ? null : <DragGhost {...dragPoint} title={title} count={1} />}
       <Menu open={menuOpen} onOpenChange={setMenuOpen}>
         <MenuPopup
           align="start"

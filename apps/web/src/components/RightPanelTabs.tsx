@@ -79,6 +79,8 @@ import {
   shortcutLabelForCommand,
   type ShortcutMatchContext,
 } from "~/keybindings";
+import { DragGhost } from "./chat/ThreadContextDragGhost";
+import { useTabDragPoint } from "./TabDropSpot";
 import {
   RightPanelBottomHalf,
   type RightPanelSplit,
@@ -1061,6 +1063,8 @@ function RightPanelTab(
     dragDisabled: boolean;
     active: boolean;
     selected: boolean;
+    /** How many tabs a drag of this one moves. */
+    dragCount: number;
     tabListRef: RefObject<HTMLDivElement | null>;
     pending: boolean;
     title: string;
@@ -1091,10 +1095,11 @@ function RightPanelTab(
     onStartRename,
     onFinishRename,
   } = props;
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id: surface.id,
     disabled: props.dragDisabled,
   });
+  const dragPoint = useTabDragPoint(node, isDragging);
   const translation = CSS.Translate.toString(transform);
   const { tabListRef } = props;
   const groupTranslation = props.selected && isDragging ? translation : undefined;
@@ -1282,9 +1287,13 @@ function RightPanelTab(
         (props.active || props.selected) &&
           "forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
         isDragging && "relative z-10",
+        dragPoint && "opacity-50",
       )}
     >
       {content}
+      {dragPoint === null ? null : (
+        <DragGhost {...dragPoint} title={title} count={props.dragCount} />
+      )}
     </div>
   );
 }
@@ -1756,6 +1765,7 @@ export function RightPanelTabs({ ref, split, ...panel }: RightPanelTabsProps) {
           (halves.both && surface.id === split?.bottom?.active.id)
         }
         selected={selectedIds.includes(surface.id)}
+        dragCount={selectedIds.includes(surface.id) ? selectedIds.length : 1}
         tabListRef={tabListRef}
         pending={props.pendingSurfaceIds.has(surface.id)}
         title={surfaceTitle(surface, props.previewSessions, props.terminalLabelsById, messages)}

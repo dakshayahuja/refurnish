@@ -113,6 +113,12 @@ async function menu(id: string, item: string) {
   await userEvent.click(page.getByRole("menuitem", { name: item }));
 }
 
+/** The names drawn loose on the page, as the one under the pointer is. */
+const ghosts = () =>
+  [...document.querySelectorAll("body > [aria-hidden]")]
+    .map((element) => element.textContent)
+    .filter((text) => text?.startsWith("Thread "));
+
 /** Drags a tab to a point of an element, `x` and `y` of the way across it. */
 async function drag(id: string, to: () => Element, x: number, y: number) {
   const from = tabElement(id);
@@ -133,8 +139,10 @@ async function drag(id: string, to: () => Element, x: number, y: number) {
   );
   fire(area, "pointermove", ...point);
   await expect.poll(() => area.querySelector("span, [data-tab-drop-spot]")).not.toBeNull();
+  await expect.poll(ghosts).toEqual([`Thread ${id}`]);
   fire(area, "pointerup", ...point);
   await expect.poll(cover).toBeNull();
+  await expect.poll(ghosts).toEqual([]);
 }
 
 it("moves side chats between the halves by dragging and from the menu", async () => {

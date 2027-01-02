@@ -103,8 +103,9 @@ function DropCover({
   return createPortal(
     <div
       {...props}
+      data-tab-drop-cover=""
       style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
-      className="fixed z-100 [-webkit-app-region:no-drag]"
+      className="fixed z-100 cursor-grabbing [-webkit-app-region:no-drag]"
     />,
     document.body,
   );
