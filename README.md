@@ -6,6 +6,11 @@ Alcove is based on T3 Code's source code, but it is not affiliated with, endorse
 
 ## What Alcove adds
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/alcove-dark.webp">
+  <img src="docs/alcove-light.webp" alt="Three chats in one window, each with its own tabs. Under the sidebar, a card shows what is left of each limit for two accounts.">
+</picture>
+
 Alcove sits directly on a nightly version of T3 Code. One commit on top of that version holds the design of [refurnish](https://github.com/maria-rcks/refurnish) by Maria, and the changes below come after that. This way Alcove can take new versions of T3 Code without waiting for refurnish, and new design work from refurnish when there is some. Each version is made and tested for the nightly it sits on, so use it with that version of the app. On 2 January 2027 that is `0.1.19-nightly.20270102.7157`. Everything from [About refurnish](#about-refurnish) on is Maria's README, so `main` there means the branch in Maria's repository.
 
 **Tabs**
@@ -60,6 +65,11 @@ Alcove sits directly on a nightly version of T3 Code. One commit on top of that 
 - With captains on, it also has **Make captain** and **Move to** a captain. Captains themselves are part of T3 Code, which hides the setting: type `i love slop` in the search box of Settings, then turn on **Labs > T3 Captains**.
 
 **New thread in…**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/alcove-projects-dark.webp">
+  <img src="docs/alcove-projects-light.webp" alt="The project list: pinned projects as pills at the top, then the other projects under the name of each machine." width="620">
+</picture>
 
 - Pinned projects are pills at the top, up to three to a row, each with its machine's name. Drag a pill to change the order, which is kept on this machine only. Cmd+Shift+P, or the pin on a row, moves a project there or back at once.
 - The other projects are grouped by machine, one line each, with the folder on the right. The machine of the open chat is first, then the one you are on. The heading stays at the top while you scroll. Click it to fold that machine's projects, which stay folded until you click again. A search looks in folded machines too.
