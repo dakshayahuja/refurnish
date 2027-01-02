@@ -57,7 +57,7 @@ Alcove is based on [refurnish](https://github.com/maria-rcks/refurnish) by Maria
 **A chat's menu**
 
 - It is shorter. **Open**, **Copy** and **Move** hold the new tab, splits and pop-out window, the things to copy, and the moves to another project or machine.
-- With captains on (**Settings > Labs > T3 Captains**), it also has **Make captain** and **Move to** a captain. Captains themselves come with refurnish.
+- With captains on, it also has **Make captain** and **Move to** a captain. Captains themselves come with refurnish. T3 Code hides the setting: type `i love slop` in the search box of Settings, then turn on **Labs > T3 Captains**.
 
 **New thread in…**
 
